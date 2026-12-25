@@ -1,3 +1,4 @@
+import { OrgShell } from "@rolegate/client";
 import { RouterProvider } from "@tanstack/react-router";
 import { isElectron } from "./env";
 import { startDesktopUpdateLaunchNotice } from "./components/sidebar/updateEverythingRun";
@@ -47,7 +48,9 @@ export function AppRoot({ router }: { readonly router: AppRouter }) {
     <I18nProvider>
       <AppAtomRegistryProvider>
         <AppNotifications router={router} />
-        <RouterProvider router={router} />
+        <OrgShell router={router}>
+          <RouterProvider router={router} />
+        </OrgShell>
         <ElectronBrowserHost />
         <QuitHoldOverlay />
       </AppAtomRegistryProvider>
