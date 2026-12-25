@@ -68,7 +68,11 @@ function RoleRail({ router, pathname }: { readonly router: AnyRouter; readonly p
     <nav
       aria-label="Ruolo e schermate"
       className="flex w-16 shrink-0 flex-col items-center gap-1 border-e border-border bg-background px-1 pb-3 text-foreground [-webkit-app-region:drag]"
-      style={{ paddingTop: "calc(env(titlebar-area-height, 0px) + 0.5rem)" }}
+      // T3 Code sets the inset (90px at 100% zoom) only on macOS, whose window buttons sit over the rail.
+      style={{
+        paddingTop:
+          "calc(env(titlebar-area-height, 0px) + var(--desktop-window-controls-inset, 0px) * 0.4 + 0.5rem)",
+      }}
     >
       {DEMO_ROLES.length > 1 ? (
         <RoleSelector
