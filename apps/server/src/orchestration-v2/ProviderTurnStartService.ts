@@ -1563,6 +1563,15 @@ export const layer: Layer.Layer<
       const resolvedPolicy = sharedPolicy ?? (yield* resolvePolicy);
       if (resolvedPolicy._tag === "Failure") {
         const error = resolvedPolicy.failure;
+        if (error._tag === "RuntimePolicyRoleError") {
+          yield* settleStartFailure({
+            signal: "role-limits",
+            title: "Non permesso dal ruolo",
+            error,
+            message: error.message,
+          });
+          return;
+        }
         if (error._tag !== "RuntimePolicyAboveCeilingError") return yield* error;
         yield* settleStartFailure({
           signal: "runtime-mode-above-ceiling",

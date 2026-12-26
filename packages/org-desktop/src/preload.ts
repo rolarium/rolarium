@@ -5,7 +5,7 @@ import * as Channels from "./channels.ts";
 interface PreloadElectron {
   readonly contextBridge: { exposeInMainWorld(key: string, api: unknown): void };
   readonly ipcRenderer: {
-    invoke(channel: string): Promise<unknown>;
+    invoke(channel: string, ...values: Array<unknown>): Promise<unknown>;
     on(channel: string, listener: (event: unknown, state: AccountState) => void): unknown;
     removeListener(
       channel: string,
@@ -20,6 +20,7 @@ export function exposeCompanyAccount({ contextBridge, ipcRenderer }: PreloadElec
     signIn: () => ipcRenderer.invoke(Channels.SIGN_IN) as Promise<void>,
     cancelSignIn: () => ipcRenderer.invoke(Channels.CANCEL_SIGN_IN) as Promise<void>,
     signOut: () => ipcRenderer.invoke(Channels.SIGN_OUT) as Promise<void>,
+    setActiveRole: (id) => ipcRenderer.invoke(Channels.SET_ACTIVE_ROLE, id) as Promise<void>,
     onChange: (listener) => {
       const handle = (_event: unknown, state: AccountState) => listener(state);
       ipcRenderer.on(Channels.CHANGED, handle);

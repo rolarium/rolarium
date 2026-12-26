@@ -666,6 +666,44 @@ describe("CopilotAdapter", () => {
       ),
     );
 
+    it.effect("refuses the MCP tools the active role leaves out, also in full access", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const role = (instructions: string, allow: "all" | ReadonlyArray<string>) => ({
+            id: "sales",
+            name: "Sales",
+            instructions,
+            providers: ["githubCopilot"],
+            tools: [{ server: "crm", allow }],
+            maxRuntimeMode: "full-access" as const,
+          });
+          const { copilot, thread } = yield* open({ runtimeMode: "full-access" });
+          const decide = (toolName: string) =>
+            Effect.promise(async () => {
+              const { hooks } = copilot.session.options;
+              const output = await hooks?.handlers?.onPreToolUse?.({ toolName } as never, {
+                sessionId: "session",
+              });
+              return output?.permissionDecision;
+            });
+          yield* thread.turn("Hello", {
+            runtimePolicy: { role: role("Answer in Italian.", ["search"]) },
+          });
+          assert.include(copilot.session.options.systemMessage?.content, "Answer in Italian.");
+          assert.isUndefined(yield* decide("bash"));
+          assert.isUndefined(yield* decide("t3-code-t3_context"));
+          assert.isUndefined(yield* decide("crm-search"));
+          assert.equal(yield* decide("crm-delete"), "deny");
+          assert.equal(yield* decide("personal-read"), "deny");
+
+          yield* thread.turn("Again", { runtimePolicy: { role: role("Be brief.", "all") } });
+          assert.lengthOf(copilot.sessions, 2);
+          assert.include(copilot.session.options.systemMessage?.content, "Be brief.");
+          assert.isUndefined(yield* decide("crm-delete"));
+        }),
+      ),
+    );
+
     it.effect.each([
       { mode: "approval-required", trusted: false, blocked: true, call: "withholdAgentServers" },
       { mode: "auto", trusted: true, blocked: true, call: "allowProjectCommands:planted" },

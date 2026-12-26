@@ -37,4 +37,5 @@ export function useAccount(): ClientAccount {
 
 export const signIn = () => void bridge?.signIn();
 export const cancelSignIn = () => void bridge?.cancelSignIn();
+export const setActiveRole = (id: string | null) => void bridge?.setActiveRole(id);
 export const signOut = () => void bridge?.signOut();

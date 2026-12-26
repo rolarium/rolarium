@@ -10,6 +10,12 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { activeRoleLimits } from "../../../../packages/org-policy/src/limitsFile.ts";
+import {
+  allowsProvider,
+  limitRuntimeMode,
+  type RoleLimits,
+} from "../../../../packages/org-policy/src/roleLimits.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
@@ -51,8 +57,19 @@ export class RuntimePolicyAboveCeilingError extends Schema.TaggedError<RuntimePo
 
 export const isRuntimePolicyAboveCeilingError = Schema.is(RuntimePolicyAboveCeilingError);
 
+/** The active company role does not allow the turn. */
+export class RuntimePolicyRoleError extends Schema.TaggedError<RuntimePolicyRoleError>()(
+  "RuntimePolicyRoleError",
+  { threadId: ThreadId, detail: Schema.String },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
 export const RuntimePolicyV2Error = Schema.Union([
   RuntimePolicyResolveError,
+  RuntimePolicyRoleError,
   RuntimePolicyAboveCeilingError,
 ]);
 export type RuntimePolicyV2Error = typeof RuntimePolicyV2Error.Type;
@@ -106,6 +123,42 @@ const refuseAboveCeiling = (
       )
     : Effect.void;
 };
+
+/** The policy within the active role's limits, read at every turn because the role can change. */
+export const applyRoleLimits = Effect.fn("RuntimePolicyV2.applyRoleLimits")(function* (input: {
+  readonly role: RoleLimits | null;
+  readonly threadId: ThreadId;
+  readonly driver: string | undefined;
+  readonly supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined;
+  readonly policy: ProviderAdapter.ProviderAdapterRuntimePolicy;
+}) {
+  const { role, threadId, driver, policy } = input;
+  const refuse = (detail: string) => new RuntimePolicyRoleError({ threadId, detail });
+  if (role === null) {
+    return yield* refuse("Nessun ruolo attivo. Accedi a Rolegate e scegli un ruolo.");
+  }
+  if (driver === undefined || !allowsProvider(role, driver)) {
+    return yield* refuse(`Il ruolo ${role.name} non permette questo agente. Scegline un altro.`);
+  }
+  const supported = input.supportedRuntimeModes?.length
+    ? input.supportedRuntimeModes
+    : RuntimeMode.literals;
+  const runtimeMode = limitRuntimeMode(role, policy.runtimeMode, supported);
+  if (runtimeMode === undefined) {
+    return yield* refuse(
+      `Questo agente non ha una modalità entro il limite del ruolo ${role.name}. Scegline un altro.`,
+    );
+  }
+  const maxRuntimeMode = isRuntimeModeAbove(role.maxRuntimeMode, policy.maxRuntimeMode)
+    ? policy.maxRuntimeMode
+    : role.maxRuntimeMode;
+  return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+    ...policy,
+    runtimeMode,
+    maxRuntimeMode,
+    role,
+  });
+});
 
 /** Lays the policy's ceiling over another runtime policy, as `layerFromProjectStore` does. */
 export const layerEnforcingCeiling: Layer.Layer<
@@ -214,10 +267,19 @@ export const layerFromProjectStore: Layer.Layer<
         const [workspace, environment] = yield* Effect.all([readWorkspace, readEnvironment], {
           concurrency: 2,
         });
-        return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+        const resolved = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,
           ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
           ...(Object.keys(environment).length === 0 ? {} : { environment }),
+        });
+        const role = activeRoleLimits();
+        if (role === undefined) return resolved;
+        return yield* applyRoleLimits({
+          role,
+          threadId: input.thread.id,
+          driver: instance?.driverKind,
+          supportedRuntimeModes,
+          policy: resolved,
         });
       }),
     });

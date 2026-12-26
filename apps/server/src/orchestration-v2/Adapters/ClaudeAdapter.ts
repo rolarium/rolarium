@@ -306,6 +306,10 @@ import {
   type BackgroundWorkReport,
   backgroundWorkNotification,
 } from "@t3tools/provider-core/server/notification";
+import {
+  allowsClaudeTool,
+  toolRefusal,
+} from "../../../../../packages/org-policy/src/roleLimits.ts";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import {
   makeSubagentChildThread,
@@ -3026,6 +3030,7 @@ export function makeClaudeQueryOptions(input: {
   readonly cwd: string | null;
   /** The thread's other folders: listed in the system prompt and granted as directories. */
   readonly workspace?: ProviderAdapter.ProviderAdapterRuntimePolicy["workspace"];
+  readonly role?: ProviderAdapter.ProviderAdapterRuntimePolicy["role"];
   readonly attachmentsDir?: string;
   readonly settings?: ClaudeSettings;
   readonly promptSuggestions?: boolean;
@@ -3046,6 +3051,8 @@ export function makeClaudeQueryOptions(input: {
   readonly onUserDialog?: ClaudeQueryOptions["onUserDialog"];
   readonly onElicitation?: ClaudeQueryOptions["onElicitation"];
   readonly onStop?: HookCallback;
+  /** Refuses the MCP tools the role leaves out, in every permission mode. */
+  readonly onPreToolUse?: HookCallback;
   readonly supportedDialogKinds?: ClaudeQueryOptions["supportedDialogKinds"];
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly appendSystemPromptFileText?: string;
@@ -3205,11 +3212,14 @@ export function makeClaudeQueryOptions(input: {
     systemPrompt: {
       type: "preset" as const,
       preset: "claude_code" as const,
+      // Otherwise a resumed conversation keeps the prompt of its first request, and with it the
+      // instructions of a role that is no longer active.
+      ...(input.role === undefined ? {} : { snapshot: false }),
       append: [
         buildRuntimeInstructions({
           harness: "Claude Code",
           agentFeedback,
-          runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
+          runtimePolicy: { cwd: input.cwd, workspace: input.workspace, role: input.role },
         }) +
           CLAUDE_BACKGROUND_MOVE_INSTRUCTIONS +
           (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
@@ -3226,7 +3236,10 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || browserInstructions || input.onStop !== undefined
+    ...(deviceInstructions ||
+    browserInstructions ||
+    input.onStop !== undefined ||
+    input.onPreToolUse !== undefined
       ? {
           hooks: {
             ...(deviceInstructions || browserInstructions
@@ -3247,6 +3260,9 @@ export function makeClaudeQueryOptions(input: {
                   ],
                 }
               : {}),
+            ...(input.onPreToolUse === undefined
+              ? {}
+              : { PreToolUse: [{ hooks: [input.onPreToolUse] }] }),
             ...(input.onStop === undefined ? {} : { Stop: [{ hooks: [input.onStop] }] }),
           },
         }
@@ -4666,9 +4682,12 @@ export function claudeEffectiveQueryPolicyKey(
   },
   // Folders are fixed when a query starts, so a changed list needs a new one.
   workspace?: ProviderAdapter.ProviderAdapterRuntimePolicy["workspace"],
+  // So are the role's instructions; its tools are checked at each call.
+  role?: ProviderAdapter.ProviderAdapterRuntimePolicy["role"],
 ): string {
   return JSON.stringify({
     workspace,
+    role: role && [role.instructions, role.maxRuntimeMode],
     environment: mcpOverrides.environmentKey ?? "[]",
     runtimePolicy: claudeRuntimeQueryPolicyKey({
       ...queryPolicy,
@@ -16542,11 +16561,31 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ),
           );
 
+        let activeRole: ProviderAdapter.ProviderAdapterRuntimePolicy["role"];
+        const onPreToolUse: HookCallback = async (hookInput) =>
+          hookInput.hook_event_name === "PreToolUse" &&
+          activeRole !== undefined &&
+          !allowsClaudeTool(activeRole, hookInput.tool_name, hookInput.tool_input)
+            ? {
+                hookSpecificOutput: {
+                  hookEventName: "PreToolUse",
+                  permissionDecision: "deny",
+                  permissionDecisionReason: toolRefusal(activeRole, hookInput.tool_name),
+                },
+              }
+            : {};
+
         const openQuery = Effect.fnUntraced(function* (
           turnInput: ProviderAdapter.ProviderAdapterTurnInput,
           nativeThreadId: string,
           queryPolicy: Effect.Success<ReturnType<typeof queryPolicyForTurn>>,
         ) {
+          activeRole = turnInput.runtimePolicy.role;
+          // Launch arguments can set a mode or approve tools on their own, past the role's limit.
+          const claudeSettings =
+            activeRole === undefined || activeRole.maxRuntimeMode === "full-access"
+              ? adapterOptions.settings
+              : { ...adapterOptions.settings, launchArgs: "" };
           let mcpSession = yield* mcpSessions.read(turnInput.threadId);
           if (mcpSession?.refreshGatewayTools && !isClaudeProviderContinuationTurn(turnInput)) {
             mcpSession = yield* mcpSession.refreshGatewayTools(turnInput.appThread);
@@ -16585,6 +16624,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             queryPolicy,
             { ...mcpOverrides, environmentKey },
             turnInput.runtimePolicy.workspace,
+            turnInput.runtimePolicy.role,
           );
           const backgroundWorkPolicyKey = claudeEffectiveQueryPolicyKey(queryPolicy, {
             ...mcpOverrides,
@@ -16680,7 +16720,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             existing.queryPolicyKey === queryPolicyKey &&
             !hasClaudeQueryEnded(existing);
           const readLaunchSettings = readClaudeLaunchArgSettings({
-            settings: adapterOptions.settings,
+            settings: claudeSettings,
             cwd: turnInput.runtimePolicy.cwd,
             fileSystem,
             path,
@@ -16799,7 +16839,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             yield* Effect.all(
               [
                 readClaudeAppendSystemPromptFile({
-                  settings: adapterOptions.settings,
+                  settings: claudeSettings,
                   cwd: turnInput.runtimePolicy.cwd,
                   fileSystem,
                   path,
@@ -16874,8 +16914,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ...(turnInput.runtimePolicy.workspace === undefined
               ? {}
               : { workspace: turnInput.runtimePolicy.workspace }),
+            ...(activeRole === undefined ? {} : { role: activeRole, onPreToolUse }),
             attachmentsDir,
-            settings: adapterOptions.settings,
+            settings: claudeSettings,
             promptSuggestions,
             ...(sdkSettings === undefined ? {} : { sdkSettings }),
             environment: claudeQueryEnvironment(

@@ -4,16 +4,29 @@ Questo progetto è un fork non ufficiale di [T3 Code](https://github.com/pingdot
 
 Release di partenza: `v0.1.18`.
 
-| File                                  | Modifica                                    | Motivo                                                  |
-| ------------------------------------- | ------------------------------------------- | ------------------------------------------------------- |
-| `apps/web/src/AppRoot.tsx`            | `OrgShell` avvolge `RouterProvider`         | Monta il selettore di ruolo attorno all'app             |
-| `apps/web/src/index.css`              | Una riga `@source`                          | Genera gli stili usati dal nostro pacchetto             |
-| `apps/web/package.json`               | Dipendenza `@rolegate/client`               | Collega il pacchetto                                    |
-| `apps/desktop/src/main.ts`            | Import e chiamata di `startCompanyAccount`  | Accesso al server aziendale                             |
-| `apps/desktop/src/preload.ts`         | Import e chiamata di `exposeCompanyAccount` | Passa alla finestra utente e ruoli, mai il token        |
-| `scripts/lib/third-party-licenses.ts` | Prefisso `@rolegate/`                       | Non tratta il nostro codice come libreria di terzi      |
-| `pnpm-lock.yaml`                      | Generato                                    | Da rigenerare con `pnpm install`, non correggere a mano |
-| `apps/web/src/routeTree.gen.ts`       | Generato                                    | Si aggiorna avviando il web                             |
+| File                                                              | Modifica                                                 | Motivo                                                  |
+| ----------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------- |
+| `apps/web/src/AppRoot.tsx`                                        | `OrgShell` avvolge `RouterProvider`                      | Monta il selettore di ruolo attorno all'app             |
+| `apps/web/src/index.css`                                          | Una riga `@source`                                       | Genera gli stili usati dal nostro pacchetto             |
+| `apps/web/package.json`                                           | Dipendenze `@rolegate/*`                                 | Collega il pacchetto                                    |
+| `apps/desktop/src/main.ts`                                        | Import e chiamata di `startCompanyAccount`               | Accesso al server aziendale                             |
+| `apps/desktop/src/preload.ts`                                     | Import e chiamata di `exposeCompanyAccount`              | Passa alla finestra utente e ruoli, mai il token        |
+| `apps/web/src/state/server.ts`                                    | Passa `roleLimitsAtom` alle configurazioni               | Mostra solo ciò che il ruolo permette                   |
+| `packages/client-runtime/src/state/server.ts`                     | Opzione `limitConfigAtom`                                | Un solo punto da cui passano tutte le configurazioni    |
+| `apps/server/src/orchestration-v2/RuntimePolicy.ts`               | `applyRoleLimits` a ogni turno                           | Provider e autonomia del ruolo                          |
+| `apps/server/src/orchestration-v2/ProviderTurnStartService.ts`    | Gestisce `RuntimePolicyRoleError`                        | Spiega in chat perché il turno non parte                |
+| `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts`      | Ruolo in prompt, hook `PreToolUse` e chiave del processo | Istruzioni e strumenti del ruolo con Claude             |
+| `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts` | Un test                                                  | Verifica i limiti con Claude                            |
+| `apps/server/src/mcp/resolveAgentTools.ts`                        | Filtra i server MCP                                      | Solo i server del ruolo                                 |
+| `apps/server/src/textGeneration/TextGeneration.ts`                | Filtra i provider                                        | Titoli e testi brevi solo con provider ammessi          |
+| `packages/provider-core/src/server/ProviderAdapter.ts`            | Campo `role`                                             | Porta il ruolo agli agenti                              |
+| `packages/provider-core/src/server/runtimeInstructions.ts`        | Aggiunge `roleInstructions`                              | Istruzioni del ruolo                                    |
+| `packages/provider-copilot/src/server/adapter.ts`                 | Hook `onPreToolUse`                                      | Strumenti del ruolo con Copilot                         |
+| `packages/provider-copilot/src/server/adapter.test.ts`            | Un test                                                  | Verifica i limiti con Copilot                           |
+| `apps/desktop/src/backend/DesktopBackendConfiguration.ts`         | Due variabili inoltrate a WSL                            | I limiti valgono anche lì                               |
+| `scripts/lib/third-party-licenses.ts`                             | Prefisso `@rolegate/`                                    | Non tratta il nostro codice come libreria di terzi      |
+| `pnpm-lock.yaml`                                                  | Generato                                                 | Da rigenerare con `pnpm install`, non correggere a mano |
+| `apps/web/src/routeTree.gen.ts`                                   | Generato                                                 | Si aggiorna avviando il web                             |
 
 File nuovi nelle cartelle di T3 Code:
 
@@ -21,10 +34,13 @@ File nuovi nelle cartelle di T3 Code:
 - `apps/web/src/orgSeams.test.ts`: verifica gli agganci dopo ogni allineamento.
 - `apps/web/src/AppRoot.browser.test.tsx`: verifica il cambio di ruolo nel browser.
 - `apps/web/src/AppRoot.account.browser.test.tsx`: verifica accesso e ruoli assegnati.
+- `apps/web/src/state/roleLimits.ts`: applica alla UI i limiti del ruolo attivo.
+- `apps/web/src/state/roleLimits.test.ts`: verifica che la UI non offra altro.
+- `apps/server/src/orgRoleLimits.test.ts`: verifica gli agganci dei limiti nel server.
 - `.github/workflows/org-upstream-patches.yml`: esegue il controllo qui sotto.
 - `UPSTREAM_PATCHES.md`: questo elenco.
 
-Da T3 Code usiamo anche i link `/new?prompt=…`, la scrittura `$nome` per le skill, le pagine `/issues` e `/pull-requests`, i colori del tema e la variabile `--desktop-window-controls-inset`.
+Da T3 Code usiamo anche i link `/new?prompt=…`, la scrittura `$nome` per le skill, l'avviso di T3 Code per i limiti di un amministratore (`managedPolicy`), le pagine `/issues` e `/pull-requests`, i colori del tema e la variabile `--desktop-window-controls-inset`.
 
 ## Controllo
 

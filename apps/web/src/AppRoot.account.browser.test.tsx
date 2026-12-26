@@ -22,6 +22,7 @@ const desktop = vi.hoisted(() => {
     signIn: vi.fn(async () => {}),
     cancelSignIn: vi.fn(async () => {}),
     signOut: vi.fn(async () => {}),
+    setActiveRole: vi.fn(async (_id: string | null) => {}),
     onChange: (next: (state: AccountState) => void) => {
       listener = next;
       return () => {};
@@ -94,10 +95,12 @@ it("shows the app only to a signed-in user, with the roles the server assigned",
       .map((item) => item.textContent),
   ).toEqual(["qa", "software-engineer"]);
   await page.getByRole("menuitemradio", { name: "software-engineer" }).click();
+  expect(desktop.setActiveRole).toHaveBeenLastCalledWith("software-engineer");
   await expect.element(page.getByRole("button", { name: "Pull request" })).toBeVisible();
 
   // An admin removes the active role.
   desktop.change(signedIn("qa"));
+  await vi.waitFor(() => expect(desktop.setActiveRole).toHaveBeenLastCalledWith("qa"));
   await expect.element(page.getByRole("button", { name: "Pull request" })).not.toBeInTheDocument();
 
   await page.getByRole("button", { name: "Account: Ada" }).click();

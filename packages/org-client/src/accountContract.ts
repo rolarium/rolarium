@@ -20,6 +20,8 @@ export interface AccountBridge {
   readonly signIn: () => Promise<void>;
   readonly cancelSignIn: () => Promise<void>;
   readonly signOut: () => Promise<void>;
+  /** The main process takes the role's limits from its own copy, never from the window. */
+  readonly setActiveRole: (id: string | null) => Promise<void>;
   readonly onChange: (listener: (state: AccountState) => void) => () => void;
 }
 

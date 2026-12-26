@@ -17,7 +17,8 @@
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
-    "@rolegate/client": "workspace:*"
+    "@rolegate/client": "workspace:*",
+    "@rolegate/policy": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "catalog:",

@@ -1,6 +1,8 @@
 // oxlint-disable effecttsgo/global-console -- Runs in Electron's main process, outside T3 Code's Effect runtime.
 import type { AccountState } from "@rolegate/client/account";
 
+import { readRoleLimits, type RoleLimits } from "@rolegate/policy";
+
 import { requestLoginCode } from "./loopbackLogin.ts";
 import { isRecord, type VerifiedRoles, verifyRoles } from "./signedRoles.ts";
 
@@ -17,6 +19,8 @@ export interface AccountHost {
   readonly load: () => string | null;
   readonly save: (value: string | null) => void;
   readonly onChange: (state: AccountState) => void;
+  /** Tells the agents what they may do; null while they may not start. */
+  readonly onLimits: (limits: RoleLimits | null, expiresAt: number) => void;
   readonly now: () => number;
 }
 
@@ -39,6 +43,7 @@ export class CompanyAccount {
   #session: Session | null;
   #login: AbortController | null = null;
   #state: AccountState = { status: "signed-out" };
+  #activeRoleId: string | null = null;
 
   constructor(host: AccountHost) {
     this.#host = host;
@@ -52,6 +57,12 @@ export class CompanyAccount {
 
   get state(): AccountState {
     return this.#state;
+  }
+
+  /** The window chooses which of the assigned roles is active. */
+  setActiveRole(id: string | null): void {
+    this.#activeRoleId = id;
+    this.#sendLimits();
   }
 
   /** Resolves to true once signed in. A new attempt replaces the one in progress. */
@@ -152,13 +163,21 @@ export class CompanyAccount {
       this.#host.save(JSON.stringify({ server, token, rolesKey, signed } satisfies StoredSession));
     }
     this.#session = session;
+    this.#sendLimits();
     this.#setState({ status: "signed-in", user: session.verified.user, offline: false });
   }
 
   #forget(message?: string): void {
     this.#session = null;
+    this.#sendLimits();
     this.#host.save(null);
     this.#setState({ status: "signed-out", ...(message && { message }) });
+  }
+
+  #sendLimits(): void {
+    const { user, expiresAt } = this.#session?.verified ?? { user: null, expiresAt: 0 };
+    const role = user?.roles.find(({ id }) => id === this.#activeRoleId);
+    this.#host.onLimits(role ? readRoleLimits(role) : null, expiresAt);
   }
 
   #setState(state: AccountState): void {

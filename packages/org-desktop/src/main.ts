@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 import type { AccountState } from "@rolegate/client/account";
+import { LimitsWriter } from "@rolegate/policy/file";
 
 import * as Channels from "./channels.ts";
 import { CompanyAccount } from "./CompanyAccount.ts";
@@ -38,7 +39,10 @@ interface MainElectron {
   readonly ipcMain: {
     handle(
       channel: string,
-      listener: (event: { readonly sender: Sender; readonly senderFrame: unknown }) => unknown,
+      listener: (
+        event: { readonly sender: Sender; readonly senderFrame: unknown },
+        value: unknown,
+      ) => unknown,
     ): void;
   };
   readonly net: { fetch(url: string, init?: RequestInit): Promise<Response> };
@@ -54,39 +58,49 @@ interface MainElectron {
 export function startCompanyAccount(electron: MainElectron, configuredUrl: string | undefined) {
   const { app, BrowserWindow, ipcMain, net, shell } = electron;
   const serverUrl = readServerUrl(configuredUrl);
+  // Before the agents' server starts: without limits to read, it runs no agent.
+  const limits = serverUrl ? new LimitsWriter() : null;
   const ready = serverUrl
-    ? app.whenReady().then(
-        () =>
-          new CompanyAccount({
-            serverUrl,
-            // Electron's own fetch follows the computer's proxy and certificate settings.
-            fetch: (url, init) => net.fetch(url, init),
-            openExternal: (url) => shell.openExternal(url),
-            ...encryptedFile(electron, NodePath.join(app.getPath("userData"), "rolegate-session")),
-            onChange: (state) => {
-              for (const window of BrowserWindow.getAllWindows()) {
-                if (!window.isDestroyed()) window.webContents.send(Channels.CHANGED, state);
-              }
-            },
-            now: Date.now,
-          }),
-      )
+    ? app.whenReady().then(() => {
+        const folder = app.getPath("userData");
+        writeLimits(() => limits?.open(NodePath.join(folder, "rolegate-limits")));
+        return new CompanyAccount({
+          serverUrl,
+          // Electron's own fetch follows the computer's proxy and certificate settings.
+          fetch: (url, init) => net.fetch(url, init),
+          openExternal: (url) => shell.openExternal(url),
+          ...encryptedFile(electron, NodePath.join(folder, "rolegate-session")),
+          onChange: (state) => {
+            for (const window of BrowserWindow.getAllWindows()) {
+              if (!window.isDestroyed()) window.webContents.send(Channels.CHANGED, state);
+            }
+          },
+          onLimits: (role, expiresAt) => writeLimits(() => limits?.write(role, expiresAt)),
+          now: Date.now,
+        });
+      })
     : Promise.resolve(null);
 
-  const handle = (channel: string, run: (account: CompanyAccount, sender: Sender) => unknown) =>
-    ipcMain.handle(channel, async ({ sender, senderFrame }) => {
+  const handle = (
+    channel: string,
+    run: (account: CompanyAccount, sender: Sender, value: unknown) => unknown,
+  ) =>
+    ipcMain.handle(channel, async ({ sender, senderFrame }, value) => {
       // Preview pages share ipcMain with the app window.
       if (sender.getType() !== "window" || sender.mainFrame !== senderFrame) {
         throw new Error(`Rejected ${channel} from a sender that is not an app window.`);
       }
       const account = await ready;
-      if (account) return run(account, sender);
+      if (account) return run(account, sender, value);
       return channel === Channels.GET_STATE ? { status: "disabled" } : undefined;
     });
 
   handle(Channels.GET_STATE, (account) => account.state);
   handle(Channels.CANCEL_SIGN_IN, (account) => account.cancelSignIn());
   handle(Channels.SIGN_OUT, (account) => account.signOut());
+  handle(Channels.SET_ACTIVE_ROLE, (account, _sender, id) =>
+    account.setActiveRole(typeof id === "string" ? id : null),
+  );
   handle(Channels.SIGN_IN, async (account, sender) => {
     if (!(await account.signIn())) return;
     // The browser is in front now: bring the user back.
@@ -110,6 +124,14 @@ export function startCompanyAccount(electron: MainElectron, configuredUrl: strin
       if (Date.now() - last > FOCUS_REFRESH_MS) refresh();
     });
   });
+}
+
+function writeLimits(write: () => void): void {
+  try {
+    write();
+  } catch (error) {
+    console.error("Limiti del ruolo non salvati, gli agenti restano fermi:", error);
+  }
 }
 
 function encryptedFile({ safeStorage }: MainElectron, path: string) {
