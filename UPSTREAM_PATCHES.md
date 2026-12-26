@@ -2,7 +2,7 @@
 
 Questo progetto è un fork non ufficiale di [T3 Code](https://github.com/pingdotgg/t3code). Il nostro codice sta in `packages/org-*`; qui sono elencati gli unici file di T3 Code che modifichiamo.
 
-Release di partenza: `v0.1.17`.
+Release di partenza: `v0.1.18`.
 
 | File                                  | Modifica                            | Motivo                                                  |
 | ------------------------------------- | ----------------------------------- | ------------------------------------------------------- |
