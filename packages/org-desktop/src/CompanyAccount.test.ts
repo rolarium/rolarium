@@ -1,0 +1,209 @@
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-fetch -- Talks to a real HTTP server, outside T3 Code's Effect runtime.
+import * as NodeCrypto from "node:crypto";
+import * as NodeHttp from "node:http";
+import type * as NodeNet from "node:net";
+
+import type { AccountState } from "@rolegate/client/account";
+import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+
+import { CompanyAccount } from "./CompanyAccount.ts";
+
+const QA = { id: "qa", name: "QA" };
+const HOUR = 3_600_000;
+
+/** Stands in for the company server: one login code, exchanged only with the right verifier. */
+let server: NodeHttp.Server;
+let serverUrl: URL;
+let roles: Array<typeof QA>;
+let sessions: Set<string>;
+let challenge: string | null;
+let requests: Array<string>;
+
+let stored: string | null;
+let states: Array<AccountState>;
+let now: number;
+let online: boolean;
+
+beforeEach(async () => {
+  roles = [QA];
+  sessions = new Set();
+  challenge = null;
+  requests = [];
+  stored = null;
+  states = [];
+  now = 1_000_000;
+  online = true;
+  server = NodeHttp.createServer(async (request, response) => {
+    requests.push(`${request.method} ${request.url}`);
+    let body = "";
+    for await (const chunk of request) body += String(chunk);
+    const reply = (status: number, value: unknown = {}) =>
+      response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(value));
+    if (request.url === "/auth/desktop/token") {
+      const { code, code_verifier } = JSON.parse(body);
+      const actual = NodeCrypto.createHash("sha256").update(code_verifier).digest("base64url");
+      if (code !== "code" || actual !== challenge) return reply(400);
+      const token = NodeCrypto.randomUUID();
+      sessions.add(token);
+      return reply(200, { access_token: token, expires_in: 12 * 3600 });
+    }
+    const token = request.headers.authorization?.replace("Bearer ", "") ?? "";
+    if (!sessions.has(token)) return reply(401);
+    if (request.url === "/api/logout") {
+      sessions.delete(token);
+      return reply(200);
+    }
+    return reply(200, { id: "1", name: "Ada", email: "ada@example.test", roles });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  serverUrl = new URL(`http://127.0.0.1:${(server.address() as NodeNet.AddressInfo).port}`);
+});
+
+afterEach(() => {
+  server.closeAllConnections();
+  server.close();
+});
+
+const callbackOf = (loginUrl: string) => {
+  const { searchParams } = new URL(loginUrl);
+  challenge = searchParams.get("code_challenge");
+  const callback = new URL(`http://127.0.0.1:${searchParams.get("port")}/callback`);
+  callback.searchParams.set("code", "code");
+  callback.searchParams.set("state", searchParams.get("state")!);
+  return callback;
+};
+
+/** By default the browser completes the login. */
+const start = (
+  openExternal: (url: string) => Promise<unknown> = (url) => fetch(callbackOf(url)),
+  url = serverUrl,
+) =>
+  new CompanyAccount({
+    serverUrl: url,
+    fetch: (target, init) => (online ? fetch(target, init) : Promise.reject(new Error("offline"))),
+    openExternal,
+    load: () => stored,
+    save: (value) => {
+      stored = value;
+    },
+    onChange: (state) => states.push(state),
+    now: () => now,
+  });
+
+const signedIn = (offline = false) => ({
+  status: "signed-in",
+  offline,
+  user: { name: "Ada", email: "ada@example.test", roles },
+});
+
+describe("CompanyAccount", () => {
+  it("signs in through the browser and stays signed in after a restart", async () => {
+    const account = start();
+    expect(await account.signIn()).toBe(true);
+    expect(states).toEqual([{ status: "signing-in" }, signedIn()]);
+    expect(start().state).toEqual(signedIn());
+  });
+
+  it("ignores an answer that does not carry the state of this login", async () => {
+    const account = start(async (url) => {
+      const callback = callbackOf(url);
+      const forged = new URL(callback);
+      forged.searchParams.set("state", "other");
+      expect((await fetch(forged)).status).toBe(404);
+      expect(account.state.status).toBe("signing-in");
+      await fetch(callback);
+    });
+    expect(await account.signIn()).toBe(true);
+  });
+
+  it("reports a refused code and allows another attempt", async () => {
+    let refuse = true;
+    const account = start(async (url) => {
+      const callback = callbackOf(url);
+      if (refuse) callback.searchParams.set("code", "wrong");
+      await fetch(callback);
+    });
+    expect(await account.signIn()).toBe(false);
+    expect(account.state).toMatchObject({ status: "signed-out", message: expect.any(String) });
+    refuse = false;
+    expect(await account.signIn()).toBe(true);
+  });
+
+  it("cancels a login, and lets a new attempt replace the one in progress", async () => {
+    let complete = false;
+    const account = start(async (url) => complete && (await fetch(callbackOf(url))));
+    const abandoned = account.signIn();
+    account.cancelSignIn();
+    expect(await abandoned).toBe(false);
+    expect(account.state).toEqual({ status: "signed-out" });
+
+    const replaced = account.signIn();
+    complete = true;
+    expect(await account.signIn()).toBe(true);
+    expect(await replaced).toBe(false);
+    expect(account.state).toEqual(signedIn());
+  });
+
+  it("follows role changes made by an admin", async () => {
+    const account = start();
+    await account.signIn();
+    roles = [];
+    await account.refresh();
+    expect(account.state).toMatchObject({ status: "signed-in", user: { roles: [] } });
+    expect(start().state).toMatchObject({ user: { roles: [] } });
+  });
+
+  it("signs out when the server closes the session", async () => {
+    const account = start();
+    await account.signIn();
+    sessions.clear();
+    await account.refresh();
+    expect(account.state.status).toBe("signed-out");
+    expect(stored).toBeNull();
+  });
+
+  it("keeps the last known roles offline, but not past the session's end", async () => {
+    const account = start();
+    await account.signIn();
+    online = false;
+    await account.refresh();
+    expect(account.state).toEqual(signedIn(true));
+    now += 12 * HOUR;
+    await account.refresh();
+    expect(account.state.status).toBe("signed-out");
+    expect(stored).toBeNull();
+  });
+
+  it("signs out here and on the server, also while a refresh is running", async () => {
+    const account = start();
+    await account.signIn();
+    const refresh = account.refresh();
+    await account.signOut();
+    await refresh;
+    expect(account.state).toEqual({ status: "signed-out" });
+    expect([stored, sessions.size]).toEqual([null, 0]);
+  });
+
+  it("never sends the token to another server", async () => {
+    await start().signIn();
+    requests.length = 0;
+    const moved = new URL(serverUrl);
+    moved.hostname = "localhost";
+    const account = start(undefined, moved);
+    expect(account.state).toEqual({ status: "signed-out" });
+    await account.refresh();
+    expect(requests).toEqual([]);
+  });
+
+  it("starts signed out when the stored session is damaged or expired", async () => {
+    await start().signIn();
+    const valid = stored!;
+    now += 12 * HOUR;
+    expect(start().state.status).toBe("signed-out");
+    now = 1_000_000;
+    for (const damaged of ["", "{", "[]", "null", valid.replace('"token"', '"other"')]) {
+      stored = damaged;
+      expect(start().state.status).toBe("signed-out");
+    }
+  });
+});

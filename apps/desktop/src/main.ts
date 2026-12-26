@@ -1,5 +1,6 @@
 import * as MacPermissions from "./permissions/MacPermissions.ts";
 import { handleStdioError } from "./app/stdioErrors.ts";
+import { startCompanyAccount } from "../../../packages/org-desktop/src/main.ts";
 
 for (const stream of [process.stdout, process.stderr]) {
   stream.on("error", (error) => handleStdioError(error, stream.fd));
@@ -303,4 +304,5 @@ const layerDesktopRuntime = layerDesktopClerk.pipe(
   Layer.provideMerge(DesktopPreReadyPlatform.layer),
 );
 
+startCompanyAccount(Electron, process.env.ROLEGATE_SERVER_URL);
 DesktopApp.program.pipe(Effect.provide(layerDesktopRuntime), NodeRuntime.runMain);

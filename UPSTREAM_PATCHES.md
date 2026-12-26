@@ -4,20 +4,23 @@ Questo progetto è un fork non ufficiale di [T3 Code](https://github.com/pingdot
 
 Release di partenza: `v0.1.18`.
 
-| File                                  | Modifica                            | Motivo                                                  |
-| ------------------------------------- | ----------------------------------- | ------------------------------------------------------- |
-| `apps/web/src/AppRoot.tsx`            | `OrgShell` avvolge `RouterProvider` | Monta il selettore di ruolo attorno all'app             |
-| `apps/web/src/index.css`              | Una riga `@source`                  | Genera gli stili usati dal nostro pacchetto             |
-| `apps/web/package.json`               | Dipendenza `@rolegate/client`       | Collega il pacchetto                                    |
-| `scripts/lib/third-party-licenses.ts` | Prefisso `@rolegate/`               | Non tratta il nostro codice come libreria di terzi      |
-| `pnpm-lock.yaml`                      | Generato                            | Da rigenerare con `pnpm install`, non correggere a mano |
-| `apps/web/src/routeTree.gen.ts`       | Generato                            | Si aggiorna avviando il web                             |
+| File                                  | Modifica                                    | Motivo                                                  |
+| ------------------------------------- | ------------------------------------------- | ------------------------------------------------------- |
+| `apps/web/src/AppRoot.tsx`            | `OrgShell` avvolge `RouterProvider`         | Monta il selettore di ruolo attorno all'app             |
+| `apps/web/src/index.css`              | Una riga `@source`                          | Genera gli stili usati dal nostro pacchetto             |
+| `apps/web/package.json`               | Dipendenza `@rolegate/client`               | Collega il pacchetto                                    |
+| `apps/desktop/src/main.ts`            | Import e chiamata di `startCompanyAccount`  | Accesso al server aziendale                             |
+| `apps/desktop/src/preload.ts`         | Import e chiamata di `exposeCompanyAccount` | Passa alla finestra utente e ruoli, mai il token        |
+| `scripts/lib/third-party-licenses.ts` | Prefisso `@rolegate/`                       | Non tratta il nostro codice come libreria di terzi      |
+| `pnpm-lock.yaml`                      | Generato                                    | Da rigenerare con `pnpm install`, non correggere a mano |
+| `apps/web/src/routeTree.gen.ts`       | Generato                                    | Si aggiorna avviando il web                             |
 
 File nuovi nelle cartelle di T3 Code:
 
 - `apps/web/src/routes/_chat.org.tsx`: pagina `/org`.
 - `apps/web/src/orgSeams.test.ts`: verifica gli agganci dopo ogni allineamento.
 - `apps/web/src/AppRoot.browser.test.tsx`: verifica il cambio di ruolo nel browser.
+- `apps/web/src/AppRoot.account.browser.test.tsx`: verifica accesso e ruoli assegnati.
 - `.github/workflows/org-upstream-patches.yml`: esegue il controllo qui sotto.
 - `UPSTREAM_PATCHES.md`: questo elenco.
 

@@ -11,6 +11,7 @@ const FIELD_CLASS =
 export function RoleHome() {
   const role = useActiveRole();
   const [openAction, setOpenAction] = useState<RoleAction | null>(null);
+  if (!role) return null;
   const action = role.actions.find((candidate) => candidate.id === openAction?.id);
   return (
     // Covers T3 Code's thread list, which this role does not need here.

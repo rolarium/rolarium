@@ -1,0 +1,142 @@
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, effecttsgo/global-date, effecttsgo/global-timers -- Runs in Electron's main process, outside T3 Code's Effect runtime.
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+
+import type { AccountState } from "@rolegate/client/account";
+
+import * as Channels from "./channels.ts";
+import { CompanyAccount } from "./CompanyAccount.ts";
+import { readServerUrl } from "./serverUrl.ts";
+
+/** How long an admin's change can take to reach an open app. */
+const REFRESH_INTERVAL_MS = 60_000;
+/** Coming back to the window asks again, but not at every click. */
+const FOCUS_REFRESH_MS = 10_000;
+
+interface Sender {
+  readonly mainFrame: unknown;
+  getType(): string;
+}
+
+interface AppWindow {
+  readonly webContents: Sender & { send(channel: string, state: AccountState): void };
+  isDestroyed(): boolean;
+  isMinimized(): boolean;
+  restore(): void;
+  show(): void;
+}
+
+/** The parts of Electron in use, so that this package needs no dependency on it. */
+interface MainElectron {
+  readonly app: {
+    whenReady(): Promise<unknown>;
+    getPath(name: "userData"): string;
+    focus(options: { steal: boolean }): void;
+    on(event: "browser-window-focus", listener: () => void): unknown;
+  };
+  readonly BrowserWindow: { getAllWindows(): Array<AppWindow> };
+  readonly ipcMain: {
+    handle(
+      channel: string,
+      listener: (event: { readonly sender: Sender; readonly senderFrame: unknown }) => unknown,
+    ): void;
+  };
+  readonly net: { fetch(url: string, init?: RequestInit): Promise<Response> };
+  readonly safeStorage: {
+    isEncryptionAvailable(): boolean;
+    encryptString(value: string): Buffer;
+    decryptString(value: Buffer): string;
+  };
+  readonly shell: { openExternal(url: string): Promise<void> };
+}
+
+/** Call once, before the app is ready. Throws when the configured server address is not valid. */
+export function startCompanyAccount(electron: MainElectron, configuredUrl: string | undefined) {
+  const { app, BrowserWindow, ipcMain, net, shell } = electron;
+  const serverUrl = readServerUrl(configuredUrl);
+  const ready = serverUrl
+    ? app.whenReady().then(
+        () =>
+          new CompanyAccount({
+            serverUrl,
+            // Electron's own fetch follows the computer's proxy and certificate settings.
+            fetch: (url, init) => net.fetch(url, init),
+            openExternal: (url) => shell.openExternal(url),
+            ...encryptedFile(electron, NodePath.join(app.getPath("userData"), "rolegate-session")),
+            onChange: (state) => {
+              for (const window of BrowserWindow.getAllWindows()) {
+                if (!window.isDestroyed()) window.webContents.send(Channels.CHANGED, state);
+              }
+            },
+            now: Date.now,
+          }),
+      )
+    : Promise.resolve(null);
+
+  const handle = (channel: string, run: (account: CompanyAccount, sender: Sender) => unknown) =>
+    ipcMain.handle(channel, async ({ sender, senderFrame }) => {
+      // Preview pages share ipcMain with the app window.
+      if (sender.getType() !== "window" || sender.mainFrame !== senderFrame) {
+        throw new Error(`Rejected ${channel} from a sender that is not an app window.`);
+      }
+      const account = await ready;
+      if (account) return run(account, sender);
+      return channel === Channels.GET_STATE ? { status: "disabled" } : undefined;
+    });
+
+  handle(Channels.GET_STATE, (account) => account.state);
+  handle(Channels.CANCEL_SIGN_IN, (account) => account.cancelSignIn());
+  handle(Channels.SIGN_OUT, (account) => account.signOut());
+  handle(Channels.SIGN_IN, async (account, sender) => {
+    if (!(await account.signIn())) return;
+    // The browser is in front now: bring the user back.
+    const window = BrowserWindow.getAllWindows().find(({ webContents }) => webContents === sender);
+    if (!window) return;
+    if (window.isMinimized()) window.restore();
+    window.show();
+    app.focus({ steal: true });
+  });
+
+  void ready.then((account) => {
+    if (!account) return;
+    let last = 0;
+    const refresh = () => {
+      last = Date.now();
+      void account.refresh();
+    };
+    refresh();
+    setInterval(refresh, REFRESH_INTERVAL_MS).unref();
+    app.on("browser-window-focus", () => {
+      if (Date.now() - last > FOCUS_REFRESH_MS) refresh();
+    });
+  });
+}
+
+function encryptedFile({ safeStorage }: MainElectron, path: string) {
+  return {
+    load: (): string | null => {
+      try {
+        return safeStorage.decryptString(NodeFS.readFileSync(path));
+      } catch {
+        // Missing, or encrypted by another user or computer: sign in again.
+        return null;
+      }
+    },
+    save: (value: string | null): void => {
+      try {
+        if (value !== null && safeStorage.isEncryptionAvailable()) {
+          NodeFS.writeFileSync(path, safeStorage.encryptString(value), { mode: 0o600 });
+          return;
+        }
+        NodeFS.rmSync(path, { force: true });
+        if (value !== null) {
+          console.warn(
+            "Cifratura non disponibile: la sessione di Rolegate dura fino alla chiusura.",
+          );
+        }
+      } catch (error) {
+        console.error("Sessione di Rolegate non salvata:", error);
+      }
+    },
+  };
+}

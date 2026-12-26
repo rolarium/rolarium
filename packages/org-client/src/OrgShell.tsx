@@ -11,8 +11,10 @@ import {
 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
-import { selectRole, useActiveRole } from "./activeRole";
-import { activeScreenId, DEMO_ROLES, type Role, ROLE_HOME_PATH, type ScreenIcon } from "./roles";
+import { useAccount } from "./account";
+import { AccountGate, AccountMenu } from "./AccountGate";
+import { selectRole, useActiveRole, useAssignedRoles } from "./activeRole";
+import { activeScreenId, type Role, ROLE_HOME_PATH, type ScreenIcon } from "./roles";
 
 const ICONS: Record<ScreenIcon, LucideIcon> = {
   chat: MessageSquareIcon,
@@ -44,11 +46,15 @@ export function OrgShell({
     router,
     select: (state) => state.location.pathname as string,
   });
+  const account = useAccount();
+  const role = useActiveRole();
+  // T3 Code starts only once we know who is using it.
+  if (!role) return <AccountGate account={account} />;
   const showRail = !PAGES_WITHOUT_RAIL.test(pathname);
   // The wrapper stays when the rail hides, so T3 Code never remounts.
   return (
     <div className="flex h-dvh w-full overflow-hidden">
-      {showRail ? <RoleRail router={router} pathname={pathname} /> : null}
+      {showRail ? <RoleRail router={router} pathname={pathname} role={role} /> : null}
       <div
         // RoleHome turns itself visible again: what it covers must also leave the tab order.
         className={`relative h-dvh min-w-0 flex-1 ${pathname === ROLE_HOME_PATH ? "invisible" : ""}`}
@@ -61,8 +67,17 @@ export function OrgShell({
   );
 }
 
-function RoleRail({ router, pathname }: { readonly router: AnyRouter; readonly pathname: string }) {
-  const role = useActiveRole();
+function RoleRail({
+  router,
+  pathname,
+  role,
+}: {
+  readonly router: AnyRouter;
+  readonly pathname: string;
+  readonly role: Role;
+}) {
+  const account = useAccount();
+  const roles = useAssignedRoles();
   const activeId = activeScreenId(role, pathname);
   return (
     <nav
@@ -74,9 +89,11 @@ function RoleRail({ router, pathname }: { readonly router: AnyRouter; readonly p
           "calc(env(titlebar-area-height, 0px) + var(--desktop-window-controls-inset, 0px) * 0.4 + 0.5rem)",
       }}
     >
-      {DEMO_ROLES.length > 1 ? (
+      {roles.length > 1 ? (
         <RoleSelector
           role={role}
+          roles={roles}
+          demo={account.status === "disabled"}
           onSelect={(next) => {
             selectRole(next.id);
             router.history.push(next.screens[0].path);
@@ -103,15 +120,20 @@ function RoleRail({ router, pathname }: { readonly router: AnyRouter; readonly p
           </button>
         );
       })}
+      {account.status === "signed-in" ? <AccountMenu account={account} /> : null}
     </nav>
   );
 }
 
 function RoleSelector({
   role,
+  roles,
+  demo,
   onSelect,
 }: {
   readonly role: Role;
+  readonly roles: readonly Role[];
+  readonly demo: boolean;
   readonly onSelect: (role: Role) => void;
 }) {
   return (
@@ -129,11 +151,11 @@ function RoleSelector({
             <Menu.RadioGroup
               value={role.id}
               onValueChange={(id: string) => {
-                const next = DEMO_ROLES.find((candidate) => candidate.id === id);
+                const next = roles.find((candidate) => candidate.id === id);
                 if (next) onSelect(next);
               }}
             >
-              {DEMO_ROLES.map((candidate) => (
+              {roles.map((candidate) => (
                 <Menu.RadioItem
                   key={candidate.id}
                   value={candidate.id}
@@ -147,9 +169,11 @@ function RoleSelector({
                 </Menu.RadioItem>
               ))}
             </Menu.RadioGroup>
-            <p className="mt-1 border-t border-border px-2 pt-2 pb-1 text-xs text-muted-foreground">
-              Ruoli dimostrativi
-            </p>
+            {demo ? (
+              <p className="mt-1 border-t border-border px-2 pt-2 pb-1 text-xs text-muted-foreground">
+                Ruoli dimostrativi
+              </p>
+            ) : null}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
