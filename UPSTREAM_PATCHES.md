@@ -32,3 +32,11 @@ node packages/org-tools/src/check-upstream-patches.ts
 ```
 
 Quando allinei il fork a una nuova release, uniscila con merge e aggiorna qui la release di partenza nella stessa pull request.
+
+Una release può aggiungere workflow, che su GitHub nascono attivi. Subito dopo il merge, elenca quelli attivi: deve restare solo `org-upstream-patches.yml`.
+
+```bash
+gh workflow list -R rolegate/client
+```
+
+Disabilita gli altri con `gh workflow disable <id> -R rolegate/client`.
