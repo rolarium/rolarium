@@ -1,8 +1,10 @@
+import type { AssignedRole } from "./roleConfig";
+
 /** What the desktop app's main process tells the window. The session token is never part of it. */
 export interface AccountUser {
   readonly name: string | null;
   readonly email: string | null;
-  readonly roles: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  readonly roles: ReadonlyArray<AssignedRole>;
 }
 
 export type AccountState =

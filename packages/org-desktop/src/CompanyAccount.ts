@@ -1,8 +1,10 @@
 // oxlint-disable effecttsgo/global-console -- Runs in Electron's main process, outside T3 Code's Effect runtime.
-import type { AccountState, AccountUser } from "@rolegate/client/account";
+import type { AccountState } from "@rolegate/client/account";
 
 import { requestLoginCode } from "./loopbackLogin.ts";
+import { isRecord, type VerifiedRoles, verifyRoles } from "./signedRoles.ts";
 
+const ROLES_PATH = "/api/me/signed-roles";
 const REQUEST_TIMEOUT_MS = 10_000;
 /** As long as the server keeps a login open. */
 const LOGIN_TIMEOUT_MS = 10 * 60_000;
@@ -18,12 +20,18 @@ export interface AccountHost {
   readonly now: () => number;
 }
 
-interface Session {
+interface StoredSession {
   /** The token is only ever sent to the server that issued it. */
   readonly server: string;
   readonly token: string;
-  readonly expiresAt: number;
-  readonly user: AccountUser;
+  /** The server's public key, received at sign-in: later answers cannot replace it. */
+  readonly rolesKey: string;
+  /** User, roles and expiry, as the server signed them. */
+  readonly signed: string;
+}
+
+interface Session extends StoredSession {
+  readonly verified: VerifiedRoles;
 }
 
 export class CompanyAccount {
@@ -35,8 +43,8 @@ export class CompanyAccount {
   constructor(host: AccountHost) {
     this.#host = host;
     this.#session = parseSession(host.load(), host.serverUrl.origin);
-    if (this.#session && this.#session.expiresAt > host.now()) {
-      this.#state = { status: "signed-in", user: this.#session.user, offline: false };
+    if (this.#session && this.#session.verified.expiresAt > host.now()) {
+      this.#state = { status: "signed-in", user: this.#session.verified.user, offline: false };
     } else {
       this.#session = null;
     }
@@ -65,17 +73,20 @@ export class CompanyAccount {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code, code_verifier: verifier }),
       });
-      const { access_token: token, expires_in: seconds } = await readJson(issued);
-      if (typeof token !== "string" || typeof seconds !== "number") throw new Error("token");
-      const user = parseUser(await readJson(await this.#request("/api/me", {}, token)));
-      if (!user) throw new Error("user");
+      const { access_token: token, roles_key: rolesKey } = await readJson(issued);
+      if (typeof token !== "string" || typeof rolesKey !== "string") throw new Error("token");
+      const { signed } = await readJson(await this.#request(ROLES_PATH, {}, token));
+      const session = readSession(
+        { server: this.#host.serverUrl.origin, token, rolesKey, signed },
+        this.#host.serverUrl.origin,
+      );
+      if (!session) throw new Error("Firma dei ruoli non valida");
       if (this.#login !== login) {
         void this.#revoke(token);
         return false;
       }
       this.#login = null;
-      const expiresAt = this.#host.now() + seconds * 1_000;
-      this.#keep({ server: this.#host.serverUrl.origin, token, expiresAt, user });
+      this.#keep(session);
       return true;
     } catch (error) {
       if (this.#login !== login) return false;
@@ -107,15 +118,19 @@ export class CompanyAccount {
   async refresh(): Promise<void> {
     const session = this.#session;
     if (!session) return;
-    if (session.expiresAt <= this.#host.now()) {
+    if (session.verified.expiresAt <= this.#host.now()) {
       this.#forget("La sessione è scaduta. Accedi di nuovo.");
       return;
     }
     let response: Response;
-    let user: AccountUser | null = null;
+    let next: Session | null = null;
     try {
-      response = await this.#request("/api/me", {}, session.token);
-      if (response.ok) user = parseUser(await response.json());
+      response = await this.#request(ROLES_PATH, {}, session.token);
+      if (response.ok) {
+        const { signed } = await readJson(response);
+        next = readSession({ ...session, signed }, session.server);
+        if (!next) console.error("Ruoli rifiutati: la firma del server non è valida.");
+      }
     } catch {
       if (this.#session === session) this.#showOffline(session);
       return;
@@ -123,19 +138,21 @@ export class CompanyAccount {
     // The user signed out, or in again, while the server was answering.
     if (this.#session !== session) return;
     if (response.status === 401) this.#forget("La sessione non è più valida. Accedi di nuovo.");
-    else if (user) this.#keep({ ...session, user });
+    else if (next) this.#keep(next);
     else this.#showOffline(session);
   }
 
   #showOffline(session: Session): void {
-    this.#setState({ status: "signed-in", user: session.user, offline: true });
+    this.#setState({ status: "signed-in", user: session.verified.user, offline: true });
   }
 
   #keep(session: Session): void {
-    const next = JSON.stringify(session);
-    if (next !== JSON.stringify(this.#session)) this.#host.save(next);
+    if (session.signed !== this.#session?.signed || session.token !== this.#session.token) {
+      const { server, token, rolesKey, signed } = session;
+      this.#host.save(JSON.stringify({ server, token, rolesKey, signed } satisfies StoredSession));
+    }
     this.#session = session;
-    this.#setState({ status: "signed-in", user: session.user, offline: false });
+    this.#setState({ status: "signed-in", user: session.verified.user, offline: false });
   }
 
   #forget(message?: string): void {
@@ -179,28 +196,19 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
 function parseSession(stored: string | null, server: string): Session | null {
   if (stored === null) return null;
   try {
-    const value: unknown = JSON.parse(stored);
-    if (!isRecord(value) || value.server !== server) return null;
-    const { token, expiresAt } = value;
-    const user = parseUser(value.user);
-    if (typeof token !== "string" || typeof expiresAt !== "number" || !user) return null;
-    return { server, token, expiresAt, user };
+    return readSession(JSON.parse(stored), server);
   } catch {
     return null;
   }
 }
 
-function parseUser(value: unknown): AccountUser | null {
-  if (!isRecord(value) || !Array.isArray(value.roles)) return null;
-  const roles = value.roles.flatMap((role: unknown) =>
-    isRecord(role) && typeof role.id === "string" && typeof role.name === "string"
-      ? [{ id: role.id, name: role.name }]
-      : [],
-  );
-  const text = (field: unknown) => (typeof field === "string" ? field : null);
-  return { name: text(value.name), email: text(value.email), roles };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+/** Null when the session is for another server, damaged, or its roles are not signed by the server. */
+function readSession(value: unknown, server: string): Session | null {
+  if (!isRecord(value) || value.server !== server) return null;
+  const { token, rolesKey, signed } = value;
+  if (typeof token !== "string" || typeof rolesKey !== "string" || typeof signed !== "string") {
+    return null;
+  }
+  const verified = verifyRoles(signed, rolesKey, server);
+  return verified && { server, token, rolesKey, signed, verified };
 }

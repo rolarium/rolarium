@@ -8,14 +8,23 @@ import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { CompanyAccount } from "./CompanyAccount.ts";
 
-const QA = { id: "qa", name: "QA" };
+const QA = { id: "qa", name: "QA", version: 1, config: { schema: 1, name: "QA" } };
+const { privateKey, publicKey } = NodeCrypto.generateKeyPairSync("ed25519");
+const rolesKey = publicKey.export({ format: "der", type: "spki" }).toString("base64url");
+
+function sign(payload: unknown, key = privateKey, typ = "rolegate-roles+jwt"): string {
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const content = `${encode({ alg: "EdDSA", typ })}.${encode(payload)}`;
+  return `${content}.${NodeCrypto.sign(null, Buffer.from(content), key).toString("base64url")}`;
+}
 const HOUR = 3_600_000;
 
 /** Stands in for the company server: one login code, exchanged only with the right verifier. */
 let server: NodeHttp.Server;
 let serverUrl: URL;
 let roles: Array<typeof QA>;
-let sessions: Set<string>;
+let sessions: Map<string, number>;
+let signer: NodeCrypto.KeyObject;
 let challenge: string | null;
 let requests: Array<string>;
 
@@ -26,7 +35,8 @@ let online: boolean;
 
 beforeEach(async () => {
   roles = [QA];
-  sessions = new Set();
+  sessions = new Map();
+  signer = privateKey;
   challenge = null;
   requests = [];
   stored = null;
@@ -44,8 +54,8 @@ beforeEach(async () => {
       const actual = NodeCrypto.createHash("sha256").update(code_verifier).digest("base64url");
       if (code !== "code" || actual !== challenge) return reply(400);
       const token = NodeCrypto.randomUUID();
-      sessions.add(token);
-      return reply(200, { access_token: token, expires_in: 12 * 3600 });
+      sessions.set(token, now + 12 * HOUR);
+      return reply(200, { access_token: token, roles_key: rolesKey });
     }
     const token = request.headers.authorization?.replace("Bearer ", "") ?? "";
     if (!sessions.has(token)) return reply(401);
@@ -53,7 +63,10 @@ beforeEach(async () => {
       sessions.delete(token);
       return reply(200);
     }
-    return reply(200, { id: "1", name: "Ada", email: "ada@example.test", roles });
+    if (request.url !== "/api/me/signed-roles") return reply(404);
+    const user = { id: "1", name: "Ada", email: "ada@example.test" };
+    const payload = { server: serverUrl.origin, user, roles, expiresAt: sessions.get(token) };
+    return reply(200, { signed: sign(payload, signer) });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   serverUrl = new URL(`http://127.0.0.1:${(server.address() as NodeNet.AddressInfo).port}`);
@@ -151,6 +164,49 @@ describe("CompanyAccount", () => {
     await account.refresh();
     expect(account.state).toMatchObject({ status: "signed-in", user: { roles: [] } });
     expect(start().state).toMatchObject({ user: { roles: [] } });
+  });
+
+  it("applies a new version of a role, also after a restart", async () => {
+    const account = start();
+    await account.signIn();
+    roles = [{ ...QA, version: 2, config: { schema: 1, name: "Quality" } }];
+    await account.refresh();
+    expect(account.state).toEqual(signedIn());
+    online = false;
+    expect(start().state).toEqual(signedIn());
+  });
+
+  it("refuses roles signed by someone else and keeps the last good ones", async () => {
+    const account = start();
+    await account.signIn();
+    signer = NodeCrypto.generateKeyPairSync("ed25519").privateKey;
+    roles = [];
+    await account.refresh();
+    expect(account.state).toMatchObject({ offline: true, user: { roles: [QA] } });
+    await account.signOut();
+    expect(await account.signIn()).toBe(false);
+  });
+
+  it("refuses a stored copy that was changed, extended or taken from another server", async () => {
+    await start().signIn();
+    const session = JSON.parse(stored!);
+    const [header, payload, signature] = session.signed.split(".");
+    const content = JSON.parse(Buffer.from(payload, "base64url").toString());
+    const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const copies = [
+      `${header}.${encode({ ...content, roles: [{ ...QA, id: "admin" }] })}.${signature}`,
+      `${header}.${encode({ ...content, expiresAt: content.expiresAt + HOUR })}.${signature}`,
+      `${header}.${payload}.`,
+      sign({ ...content, server: "https://other.example" }),
+      sign(content, privateKey, "other"),
+      sign(content, NodeCrypto.generateKeyPairSync("ed25519").privateKey),
+    ];
+    for (const signed of copies) {
+      stored = JSON.stringify({ ...session, signed });
+      expect(start().state).toEqual({ status: "signed-out" });
+    }
+    stored = JSON.stringify(session);
+    expect(start().state).toEqual(signedIn());
   });
 
   it("signs out when the server closes the session", async () => {
