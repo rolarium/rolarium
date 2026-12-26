@@ -43,6 +43,7 @@ import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import { allowsCopilotTool, toolRefusal } from "../../../org-policy/src/roleLimits.ts";
 import { CopilotProviderCapabilities } from "./capabilities.ts";
 import { copilotImages } from "./images.ts";
 import { makeMcpSignIn } from "./mcpSignIn.ts";
@@ -2204,7 +2205,21 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
             // It starts whatever command the project's `.github/lsp.json` names.
             ...(config.trusted ? {} : { excludedTools: ["lsp"] }),
           },
-          hooks: { enableRepositoryHooks: config.trusted },
+          hooks: {
+            enableRepositoryHooks: config.trusted,
+            handlers: {
+              // Refuses the MCP tools the role leaves out, in every permission mode.
+              onPreToolUse: ({ toolName }) => {
+                const { role } = state.policy;
+                return role === undefined || allowsCopilotTool(role, toolName)
+                  ? undefined
+                  : {
+                      permissionDecision: "deny",
+                      permissionDecisionReason: toolRefusal(role, toolName),
+                    };
+              },
+            },
+          },
           filesystem: {
             additionalDirectories: [...config.extraRoots, host.paths.attachmentsDir],
             // A checkout's own hooks and servers run unasked, so only unrestricted threads load them.

@@ -22,7 +22,7 @@ import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "rea
 
 import { useAccount } from "./account";
 import { AccountGate, AccountMenu } from "./AccountGate";
-import { selectRole, useActiveRole, useAssignedRoles } from "./activeRole";
+import { activateRole, selectRole, useActiveRole, useAssignedRoles } from "./activeRole";
 import { activeScreenId, type Role, ROLE_HOME_PATH } from "./roles";
 
 const ICONS: Readonly<Record<string, LucideIcon>> = {
@@ -65,6 +65,8 @@ export function OrgShell({
   });
   const account = useAccount();
   const role = useActiveRole();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Sends the role to the desktop app's main process and to T3 Code's stores, before T3 Code can start a conversation.
+  useLayoutEffect(() => activateRole(role), [role]);
   // T3 Code starts only once we know who is using it.
   if (!role) return <AccountGate account={account} />;
   return (

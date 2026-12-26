@@ -1,10 +1,13 @@
+import type { RoleLimits } from "@rolegate/policy";
 import { useMemo, useSyncExternalStore } from "react";
 
-import { useAccount } from "./account";
+import { setActiveRole, useAccount } from "./account";
 import { DEMO_ROLES, resolveActiveRole, type Role, toRole } from "./roles";
 
 const STORAGE_KEY = "rolegate:active-role";
 const listeners = new Set<() => void>();
+const limitsListeners = new Set<() => void>();
+let limits: RoleLimits | null | undefined;
 let selectedId: string | null | undefined;
 
 function readSelectedId(): string | null {
@@ -32,6 +35,24 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
+  };
+}
+
+/** Tells what is outside React which role is active. */
+export function activateRole(role: Role | undefined) {
+  setActiveRole(role?.id ?? null);
+  if (role?.limits === limits) return;
+  limits = role?.limits;
+  for (const listener of limitsListeners) listener();
+}
+
+/** Undefined while no role limits the agents: without a company server, or before sign-in. */
+export const getActiveLimits = () => limits;
+
+export function onActiveLimitsChange(listener: () => void) {
+  limitsListeners.add(listener);
+  return () => {
+    limitsListeners.delete(listener);
   };
 }
 

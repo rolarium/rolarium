@@ -4,6 +4,7 @@ import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
 
 import type { AccountState } from "@rolegate/client/account";
+import type { RoleLimits } from "@rolegate/policy";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { CompanyAccount } from "./CompanyAccount.ts";
@@ -30,6 +31,7 @@ let requests: Array<string>;
 
 let stored: string | null;
 let states: Array<AccountState>;
+let limits: { readonly role: RoleLimits | null; readonly expiresAt: number } | undefined;
 let now: number;
 let online: boolean;
 
@@ -41,6 +43,7 @@ beforeEach(async () => {
   requests = [];
   stored = null;
   states = [];
+  limits = undefined;
   now = 1_000_000;
   online = true;
   server = NodeHttp.createServer(async (request, response) => {
@@ -100,6 +103,9 @@ const start = (
       stored = value;
     },
     onChange: (state) => states.push(state),
+    onLimits: (role, expiresAt) => {
+      limits = { role, expiresAt };
+    },
     now: () => now,
   });
 
@@ -238,6 +244,42 @@ describe("CompanyAccount", () => {
     await refresh;
     expect(account.state).toEqual({ status: "signed-out" });
     expect([stored, sessions.size]).toEqual([null, 0]);
+  });
+
+  it("gives the agents the limits of the active role, as the server signed them", async () => {
+    const config = {
+      schema: 1,
+      name: "Sales",
+      agent: { providers: ["claudeAgent"] },
+      tools: [],
+      policy: { maxRuntimeMode: "approval-required" },
+    };
+    const publish = (maxRuntimeMode: string) => {
+      const sales = { ...config, policy: { maxRuntimeMode } };
+      roles = [QA, { id: "sales", name: "Sales", version: 1, config: sales }];
+    };
+    publish("approval-required");
+    const account = start();
+    account.setActiveRole("sales");
+    expect(limits?.role).toBeNull();
+    await account.signIn();
+    expect(limits).toMatchObject({
+      role: { id: "sales", maxRuntimeMode: "approval-required" },
+      expiresAt: now + 12 * HOUR,
+    });
+    publish("auto");
+    await account.refresh();
+    expect(limits?.role?.maxRuntimeMode).toBe("auto");
+
+    // Unreadable, not assigned, none.
+    for (const id of ["qa", "governance", null]) {
+      account.setActiveRole(id);
+      expect(limits?.role).toBeNull();
+    }
+    account.setActiveRole("sales");
+    expect(limits?.role).not.toBeNull();
+    await account.signOut();
+    expect(limits?.role).toBeNull();
   });
 
   it("never sends the token to another server", async () => {

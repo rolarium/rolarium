@@ -1,3 +1,5 @@
+import { readRoleLimits, type RoleLimits } from "@rolegate/policy";
+
 import type {
   AssignedRole,
   Block,
@@ -22,6 +24,8 @@ export interface Role {
   readonly shortLabel: string;
   /** The first screen is where the role starts. */
   readonly screens: readonly [RoleScreen, ...RoleScreen[]];
+  /** Null when this app cannot read them: no agent starts. Absent in the demo roles. */
+  readonly limits?: RoleLimits | null;
 }
 
 export const ROLE_HOME_PATH = "/org";
@@ -38,7 +42,8 @@ const CHAT: ScreenConfig = { id: "chat", label: "Chat", icon: "chat", type: "pag
  * Hiding a screen is not access control: the server checks permissions. What this app cannot show
  * is left out, and a role it cannot read at all says so.
  */
-export function toRole({ id, name, config }: AssignedRole): Role {
+export function toRole(role: AssignedRole): Role {
+  const { id, name, config } = role;
   const supported = isSupported(config);
   const [first, ...others] = (supported ? config.screens : []).flatMap(toScreen);
   return {
@@ -46,6 +51,7 @@ export function toRole({ id, name, config }: AssignedRole): Role {
     label: supported ? config.name : name,
     shortLabel: supported ? config.shortName : name.slice(0, 2).toUpperCase(),
     screens: first ? [first, ...others] : [OUTDATED_APP, ...toScreen(CHAT)],
+    limits: readRoleLimits(role),
   };
 }
 

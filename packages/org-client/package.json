@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@rolegate/policy": "workspace:*",
     "@tanstack/react-router": "^1.160.2",
     "lucide-react": "^0.564.0",
     "react": "catalog:"

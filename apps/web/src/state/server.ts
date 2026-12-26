@@ -26,6 +26,7 @@ import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { environmentAtomList } from "./environmentAtomList";
 import { primaryEnvironmentIdAtom, localEnvironmentIdAtom } from "./primaryEnvironment";
+import { roleLimitsAtom } from "./roleLimits";
 import { environmentSession } from "./session";
 import { reuseProvidersIgnoringCheckedAt } from "./serverProviders.logic";
 import { type ProviderUpdateCandidate } from "@t3tools/client-runtime/provider-update-all";
@@ -33,6 +34,7 @@ import { reuseProviderUpdateCandidates } from "../components/ProviderUpdateLaunc
 
 export const serverEnvironment = createServerEnvironmentAtoms(connectionAtomRuntime, {
   initialConfigValueAtom: environmentSession.initialConfigValueAtom,
+  limitConfigAtom: roleLimitsAtom,
   omitRefreshedProviders: true,
 });
 export const environmentUpdateStatesAtom = environmentAtomList(

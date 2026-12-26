@@ -18,6 +18,8 @@ import {
 } from "@t3tools/shared/agentTools";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 
+import { activeRoleLimits } from "../../../../packages/org-policy/src/limitsFile.ts";
+import { allowedTools } from "../../../../packages/org-policy/src/roleLimits.ts";
 import type { McpProviderSessionTools } from "@t3tools/provider-core/server/mcpSession";
 
 /**
@@ -34,8 +36,13 @@ export function resolveAgentTools(
     resolveProjectSettings(settings, projectId).settings,
     threadOverrides,
   );
+  const role = activeRoleLimits();
   const servers: ResolvedMcpServer[] = Object.entries(effective.mcpServers)
-    .filter(([, server]) => server.enabled)
+    .filter(
+      ([name, server]) =>
+        server.enabled &&
+        (role === undefined || (role !== null && allowedTools(role, name) !== null)),
+    )
     .map(([name, { transport }]) => ({
       name,
       transport,

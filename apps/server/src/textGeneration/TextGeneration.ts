@@ -14,6 +14,8 @@ import { fallbackTextGenerationModelSelection } from "@t3tools/shared/serverSett
 import * as ServerSettings from "../serverSettings.ts";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 
+import { activeRoleLimits } from "../../../../packages/org-policy/src/limitsFile.ts";
+import { allowsProvider } from "../../../../packages/org-policy/src/roleLimits.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
@@ -85,13 +87,21 @@ export const make = Effect.gen(function* () {
   ) {
     const textGenerator = yield* textGenerators.runner(selection.instanceId);
     const rejectedId = selection.instanceId;
-    if (textGenerator !== undefined && operation !== "generateReviewGuide") {
+    const role = activeRoleLimits();
+    if (role === undefined && textGenerator !== undefined && operation !== "generateReviewGuide") {
       return yield* invoke(
         TextGenerationOperations.fromRunner("TextGenerator", textGenerator),
         selection,
       );
     }
     const instances = yield* registry.listInstances;
+    const allowedByRole = (instanceId: string) =>
+      role === undefined ||
+      (role !== null &&
+        instances.some(
+          (instance) =>
+            instance.instanceId === instanceId && allowsProvider(role, instance.driverKind),
+        ));
     const snapshots = yield* Effect.forEach(instances, (instance) => instance.snapshot.getSnapshot);
     const investigates = (instanceId: string) =>
       instances.some(
@@ -107,6 +117,7 @@ export const make = Effect.gen(function* () {
         (selected !== undefined && !investigates(selected.instanceId)));
     // Only a failed probe counts: a pending one is also not installed yet.
     const unusable =
+      !allowedByRole(selection.instanceId) ||
       cannotInvestigate ||
       selectedDisabled ||
       (selected?.enabled === true &&
@@ -135,6 +146,7 @@ export const make = Effect.gen(function* () {
             return (
               (sameInstance ? model !== rejected.model : instanceId !== rejected.instanceId) &&
               provider?.enabled === true &&
+              allowedByRole(instanceId) &&
               resolveProjectProviderInstanceEnabled(settings, projectId ?? null, instanceId) &&
               provider.installed &&
               provider.auth.status !== "unauthenticated" &&
@@ -151,6 +163,12 @@ export const make = Effect.gen(function* () {
         );
       // Another instance first; the rejected instance's other models only when none qualifies.
       selection = fallbackWhere(false) ?? fallbackWhere(true) ?? selection;
+    }
+    if (!allowedByRole(selection.instanceId)) {
+      return yield* new TextGenerationError({
+        operation,
+        detail: "Il ruolo attivo non permette nessun agente in grado di scrivere questo testo.",
+      });
     }
     if (cannotInvestigate && selection.instanceId === rejectedId) {
       return yield* new TextGenerationError({

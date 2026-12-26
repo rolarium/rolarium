@@ -2,6 +2,8 @@
  * A role as the company server publishes it. The server checks it against the full schema in
  * `server/src/roleConfig.ts` of the platform repository; these types follow its `schema: 1`.
  *
+ * `agent`, `tools` and `policy` limit the agents: `@rolegate/policy` reads them.
+ *
  * A newer server can send kinds this app does not know: `roles.ts` leaves them out.
  */
 export interface RoleConfig {

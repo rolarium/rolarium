@@ -1,0 +1,23 @@
+{
+  "name": "@rolegate/policy",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/roleLimits.ts",
+      "import": "./src/roleLimits.ts"
+    },
+    "./file": {
+      "types": "./src/limitsFile.ts",
+      "import": "./src/limitsFile.ts"
+    }
+  },
+  "scripts": {
+    "test": "vp test run --config ../../vite.config.ts --dir .",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

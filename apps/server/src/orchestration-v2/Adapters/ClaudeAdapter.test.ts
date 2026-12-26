@@ -1850,6 +1850,58 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
     ]);
   });
 
+  it.effect("keeps a session within the active role: its instructions, tools and mode", () =>
+    Effect.gen(function* () {
+      const role = (instructions: string, allow: "all" | ReadonlyArray<string>) => ({
+        id: "sales",
+        name: "Sales",
+        instructions,
+        providers: ["claudeAgent"],
+        tools: [{ server: "crm", allow }],
+        maxRuntimeMode: "approval-required" as const,
+      });
+      const h = yield* makeClaudeHarness({
+        runtimePolicy: { runtimeMode: "approval-required" },
+        settings: { ...DEFAULT_CLAUDE_SETTINGS, launchArgs: "--dangerously-skip-permissions" },
+      });
+      const decide = (toolName: string) =>
+        Effect.promise(async () => {
+          const hook = h.claude.latestOptions()?.hooks?.PreToolUse?.[0]?.hooks[0];
+          const output = await hook?.(
+            { hook_event_name: "PreToolUse", tool_name: toolName, tool_input: {} } as never,
+            undefined,
+            { signal: new AbortController().signal },
+          );
+          return JSON.stringify(output).includes('"permissionDecision":"deny"');
+        });
+      const prompt = () => JSON.stringify(h.claude.latestOptions()?.systemPrompt);
+
+      yield* h.startTurn("Hello", {
+        runtimePolicy: { role: role("Answer in Italian.", ["search"]) },
+      });
+      const opened = h.claude.latestOptions();
+      assert.equal(opened?.permissionMode, "default");
+      assert.include(prompt(), "Answer in Italian.");
+      assert.isFalse(yield* decide("Bash"));
+      assert.isFalse(yield* decide("mcp__t3-code__t3_context"));
+      assert.isFalse(yield* decide("mcp__crm__search"));
+      assert.isTrue(yield* decide("mcp__crm__delete"));
+      assert.isTrue(yield* decide("mcp__personal__read"));
+      yield* h.finishTurn();
+
+      // The tools change in the running process; the instructions need a new one.
+      yield* h.startTurn("Again", { runtimePolicy: { role: role("Answer in Italian.", "all") } });
+      assert.strictEqual(h.claude.latestOptions(), opened);
+      assert.isFalse(yield* decide("mcp__crm__delete"));
+      yield* h.finishTurn();
+      yield* h.startTurn("Again", { runtimePolicy: { role: role("Be brief.", "all") } });
+      assert.include(prompt(), "Be brief.");
+      assert.include(prompt(), '"snapshot":false');
+      assert.notInclude(prompt(), "Answer in Italian.");
+      yield* h.finishTurn();
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("Auto-accept edits asks before a Bash command instead of allowing it", () =>
     Effect.gen(function* () {
       const h = yield* makeClaudeHarness({ runtimePolicy: { runtimeMode: "auto-accept-edits" } });
