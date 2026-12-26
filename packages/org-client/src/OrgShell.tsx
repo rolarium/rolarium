@@ -1,0 +1,158 @@
+import { Menu } from "@base-ui/react/menu";
+import { type AnyRouter, useRouterState } from "@tanstack/react-router";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  CircleDotIcon,
+  GitBranchIcon,
+  LayoutGridIcon,
+  type LucideIcon,
+  MessageSquareIcon,
+} from "lucide-react";
+import type { CSSProperties, ReactNode } from "react";
+
+import { selectRole, useActiveRole } from "./activeRole";
+import { activeScreenId, DEMO_ROLES, type Role, ROLE_HOME_PATH, type ScreenIcon } from "./roles";
+
+const ICONS: Record<ScreenIcon, LucideIcon> = {
+  chat: MessageSquareIcon,
+  home: LayoutGridIcon,
+  issues: CircleDotIcon,
+  "pull-requests": GitBranchIcon,
+};
+
+// Pages shown before sign-in, to guests, or without the app shell.
+const PAGES_WITHOUT_RAIL =
+  /^\/(pair|welcome|guest|connect|connect-agent|approve-agent|threads)(\/|$)/;
+
+// `contain: layout` makes T3 Code's fixed elements (sidebar, title bar controls) position against
+// this box instead of the window, so the rail needs no change in T3 Code's own components.
+const CONTENT_STYLE = {
+  contain: "layout",
+  "--workspace-controls-left":
+    "calc(max(0px, env(titlebar-area-x, 0px) - 4rem) + var(--workspace-controls-left-inset))",
+} as CSSProperties;
+
+export function OrgShell({
+  router,
+  children,
+}: {
+  readonly router: AnyRouter;
+  readonly children: ReactNode;
+}) {
+  const pathname = useRouterState({
+    router,
+    select: (state) => state.location.pathname as string,
+  });
+  const showRail = !PAGES_WITHOUT_RAIL.test(pathname);
+  // The wrapper stays when the rail hides, so T3 Code never remounts.
+  return (
+    <div className="flex h-dvh w-full overflow-hidden">
+      {showRail ? <RoleRail router={router} pathname={pathname} /> : null}
+      <div
+        // RoleHome turns itself visible again: what it covers must also leave the tab order.
+        className={`relative h-dvh min-w-0 flex-1 ${pathname === ROLE_HOME_PATH ? "invisible" : ""}`}
+        data-testid="org-content"
+        style={showRail ? CONTENT_STYLE : undefined}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function RoleRail({ router, pathname }: { readonly router: AnyRouter; readonly pathname: string }) {
+  const role = useActiveRole();
+  const activeId = activeScreenId(role, pathname);
+  return (
+    <nav
+      aria-label="Ruolo e schermate"
+      className="flex w-16 shrink-0 flex-col items-center gap-1 border-e border-border bg-background px-1 pb-3 text-foreground [-webkit-app-region:drag]"
+      // T3 Code sets the inset (90px at 100% zoom) only on macOS, whose window buttons sit over the rail.
+      style={{
+        paddingTop:
+          "calc(env(titlebar-area-height, 0px) + var(--desktop-window-controls-inset, 0px) * 0.4 + 0.5rem)",
+      }}
+    >
+      {DEMO_ROLES.length > 1 ? (
+        <RoleSelector
+          role={role}
+          onSelect={(next) => {
+            selectRole(next.id);
+            router.history.push(next.screens[0].path);
+          }}
+        />
+      ) : null}
+      {role.screens.map((screen) => {
+        const Icon = ICONS[screen.icon];
+        const active = screen.id === activeId;
+        return (
+          <button
+            key={screen.id}
+            type="button"
+            aria-current={active ? "page" : undefined}
+            className={`flex w-full flex-col items-center gap-1 rounded-md px-0.5 py-2 text-center text-[11px] leading-tight outline-none [-webkit-app-region:no-drag] focus-visible:ring-2 focus-visible:ring-ring ${
+              active
+                ? "bg-accent text-accent-foreground"
+                : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+            }`}
+            onClick={() => router.history.push(screen.path)}
+          >
+            <Icon aria-hidden className="size-4" />
+            {screen.label}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+function RoleSelector({
+  role,
+  onSelect,
+}: {
+  readonly role: Role;
+  readonly onSelect: (role: Role) => void;
+}) {
+  return (
+    <Menu.Root>
+      <Menu.Trigger
+        aria-label={`Ruolo attivo: ${role.label}. Cambia ruolo`}
+        className="mb-2 flex h-9 w-full items-center justify-center gap-0.5 rounded-md border border-border text-xs font-semibold outline-none [-webkit-app-region:no-drag] hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {role.shortLabel}
+        <ChevronDownIcon aria-hidden className="size-3 text-muted-foreground" />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner side="right" align="start" sideOffset={8} className="z-50">
+          <Menu.Popup className="min-w-52 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-lg outline-none">
+            <Menu.RadioGroup
+              value={role.id}
+              onValueChange={(id: string) => {
+                const next = DEMO_ROLES.find((candidate) => candidate.id === id);
+                if (next) onSelect(next);
+              }}
+            >
+              {DEMO_ROLES.map((candidate) => (
+                <Menu.RadioItem
+                  key={candidate.id}
+                  value={candidate.id}
+                  closeOnClick
+                  className="flex cursor-default items-center justify-between gap-3 rounded-md px-2 py-1.5 outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                >
+                  {candidate.label}
+                  <Menu.RadioItemIndicator>
+                    <CheckIcon aria-hidden className="size-4" />
+                  </Menu.RadioItemIndicator>
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioGroup>
+            <p className="mt-1 border-t border-border px-2 pt-2 pb-1 text-xs text-muted-foreground">
+              Ruoli dimostrativi
+            </p>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
