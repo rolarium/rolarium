@@ -1,4 +1,5 @@
 import type { AccountBridge, AccountState } from "@rolegate/client/account";
+import { RoleHome } from "@rolegate/client";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -30,10 +31,31 @@ const desktop = vi.hoisted(() => {
   return { ...bridge, change: (state: AccountState) => listener(state) };
 });
 
+const PULL_REQUESTS = {
+  id: "pull-requests",
+  label: "Pull request",
+  icon: "pull-requests",
+  type: "page",
+};
+const assigned = (id: string) => ({
+  id,
+  name: id,
+  version: 1,
+  config: {
+    schema: 1,
+    name: id,
+    shortName: "XX",
+    screens: [
+      { id: "chat", label: "Chat", icon: "chat", type: "page", page: "chat" },
+      ...(id === "qa" ? [] : [{ ...PULL_REQUESTS, page: "pull-requests" }]),
+    ],
+  },
+});
+
 const signedIn = (...roles: ReadonlyArray<string>): AccountState => ({
   status: "signed-in",
   offline: false,
-  user: { name: "Ada", email: "ada@example.test", roles: roles.map((id) => ({ id, name: id })) },
+  user: { name: "Ada", email: "ada@example.test", roles: roles.map(assigned) },
 });
 
 it("shows the app only to a signed-in user, with the roles the server assigned", async () => {
@@ -83,4 +105,87 @@ it("shows the app only to a signed-in user, with the roles the server assigned",
   expect(desktop.signOut).toHaveBeenCalledOnce();
   desktop.change({ status: "signed-out" });
   await expect.element(chatPage).not.toBeInTheDocument();
+});
+
+it("starts on the role's first screen and turns a published button into a draft", async () => {
+  const root = createRootRoute({ component: Outlet });
+  const at = (path: string, component: () => React.ReactNode) =>
+    createRoute({ getParentRoute: () => root, path, component });
+  const router = createRouter({
+    routeTree: root.addChildren([
+      at("/", () => <p>chat page</p>),
+      at("/org", RoleHome),
+      at("/new", () => <p>draft page</p>),
+      at("/welcome", () => <p>welcome page</p>),
+    ]),
+    history: createMemoryHistory({ initialEntries: ["/welcome"] }),
+  });
+  const buttons = [
+    {
+      id: "brief",
+      label: "Scheda cliente",
+      fields: [{ id: "who", label: "Cliente" }],
+      run: { type: "prompt", prompt: "Scheda su {{who}}" },
+    },
+    { id: "offer", label: "Scrivi un'offerta", fields: [], run: { type: "skill", skill: "offer" } },
+    { id: "later", label: "Avvia il workflow", fields: [], run: { type: "workflow" } },
+  ];
+  const blocks = (id: string, title: string, content: ReadonlyArray<unknown>) => ({
+    id,
+    label: id,
+    icon: "people",
+    type: "blocks",
+    title,
+    blocks: content,
+  });
+  const publish = (title: string): AccountState => ({
+    status: "signed-in",
+    offline: false,
+    user: {
+      name: "Ada",
+      email: null,
+      roles: [
+        {
+          ...assigned("sales"),
+          config: {
+            ...assigned("sales").config,
+            screens: [
+              blocks("clienti", title, [
+                { type: "text", text: "<b>Dati riservati</b>" },
+                { type: "buttons", buttons },
+              ]),
+              blocks("guida", "Guida alle vendite", [{ type: "text", text: "Prima ascolta." }]),
+            ],
+          },
+        },
+      ],
+    },
+  });
+  desktop.change(publish("I tuoi clienti"));
+  await using _screen = await render(<AppRoot router={router as unknown as AppRouter} />);
+
+  await expect.element(page.getByText("welcome page")).toBeVisible();
+  router.history.push("/");
+  await expect.element(page.getByRole("heading", { name: "I tuoi clienti" })).toBeVisible();
+  await expect.element(page.getByText("<b>Dati riservati</b>")).toBeVisible();
+  await expect.element(page.getByText("Avvia il workflow")).not.toBeInTheDocument();
+
+  // A new publication reaches the open page.
+  desktop.change(publish("Clienti e contatti"));
+  await expect.element(page.getByRole("heading", { name: "Clienti e contatti" })).toBeVisible();
+
+  await page.getByRole("button", { name: "guida" }).click();
+  await expect.element(page.getByText("Prima ascolta.")).toBeVisible();
+  await page.getByRole("button", { name: "clienti" }).click();
+
+  await page.getByRole("button", { name: "Scheda cliente" }).click();
+  await page.getByLabelText("Cliente").fill("Acme");
+  await page.getByRole("button", { name: "Apri la bozza in chat" }).click();
+  await expect.element(page.getByText("draft page")).toBeVisible();
+  expect(router.state.location.search).toEqual({ prompt: "Scheda su Acme" });
+
+  await page.getByRole("button", { name: "clienti" }).click();
+  await page.getByRole("button", { name: "Scrivi un'offerta" }).click();
+  await expect.element(page.getByText("draft page")).toBeVisible();
+  expect(router.state.location.search).toEqual({ prompt: "$offer" });
 });

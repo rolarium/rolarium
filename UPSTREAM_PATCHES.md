@@ -24,7 +24,7 @@ File nuovi nelle cartelle di T3 Code:
 - `.github/workflows/org-upstream-patches.yml`: esegue il controllo qui sotto.
 - `UPSTREAM_PATCHES.md`: questo elenco.
 
-Da T3 Code usiamo anche i link `/new?prompt=…`, le pagine `/issues` e `/pull-requests`, i colori del tema e la variabile `--desktop-window-controls-inset`.
+Da T3 Code usiamo anche i link `/new?prompt=…`, la scrittura `$nome` per le skill, le pagine `/issues` e `/pull-requests`, i colori del tema e la variabile `--desktop-window-controls-inset`.
 
 ## Controllo
 

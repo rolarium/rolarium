@@ -1,124 +1,86 @@
-export type ScreenIcon = "chat" | "home" | "issues" | "pull-requests";
+import type {
+  AssignedRole,
+  Block,
+  ButtonRun,
+  RoleButton,
+  RoleConfig,
+  ScreenConfig,
+} from "./roleConfig";
 
 export interface RoleScreen {
   readonly id: string;
   readonly label: string;
-  readonly icon: ScreenIcon;
+  readonly icon: string;
   readonly path: string;
-}
-
-export interface RoleActionField {
-  readonly id: string;
-  readonly label: string;
-  readonly placeholder: string;
-  readonly multiline?: boolean;
-}
-
-export interface RoleAction {
-  readonly id: string;
-  readonly label: string;
-  readonly description: string;
-  readonly fields: readonly RoleActionField[];
-  /** `{{fieldId}}` is replaced with the submitted value. */
-  readonly prompt: string;
+  /** Only for the screens drawn by this package, all under `ROLE_HOME_PATH`. */
+  readonly content?: { readonly title: string; readonly blocks: ReadonlyArray<Block> };
 }
 
 export interface Role {
   readonly id: string;
   readonly label: string;
   readonly shortLabel: string;
-  /** The first screen is where the role lands. */
+  /** The first screen is where the role starts. */
   readonly screens: readonly [RoleScreen, ...RoleScreen[]];
-  readonly actions: readonly RoleAction[];
 }
 
 export const ROLE_HOME_PATH = "/org";
 
-const CHAT_SCREEN: RoleScreen = { id: "chat", label: "Chat", icon: "chat", path: "/" };
+const PAGE_PATHS: Readonly<Record<string, string>> = {
+  chat: "/",
+  issues: "/issues",
+  "pull-requests": "/pull-requests",
+};
 
-// The company server decides who has which role; here is what each one shows, until roles become
-// configuration (ADR 0006). Hiding a screen is not access control: the server checks permissions.
-// Without a company server, these are also the demo roles.
-export const ROLE_EXPERIENCES: readonly Role[] = [
-  {
-    id: "product-owner",
-    label: "Product Owner",
-    shortLabel: "PO",
-    screens: [{ id: "home", label: "Attività", icon: "home", path: ROLE_HOME_PATH }, CHAT_SCREEN],
-    actions: [
-      {
-        id: "prd",
-        label: "Scrivi un PRD",
-        description: "Parti da un problema e ottieni una prima bozza da rivedere.",
-        fields: [
-          { id: "title", label: "Nome dell'iniziativa", placeholder: "Es. Accesso con SSO" },
-          {
-            id: "problem",
-            label: "Problema da risolvere",
-            placeholder: "Chi ha il problema e cosa succede oggi?",
-            multiline: true,
-          },
-        ],
-        prompt:
-          "Aiutami a scrivere un PRD in italiano per: {{title}}\n\nProblema:\n{{problem}}\n\nPrima fammi le domande indispensabili. Poi proponi obiettivi, utenti, requisiti, esclusioni, metriche di successo e questioni aperte. Segnala le ipotesi e non modificare file.",
-      },
-      {
-        id: "requirements",
-        label: "Definisci i requisiti",
-        description: "Trasforma una richiesta in requisiti verificabili.",
-        fields: [
-          {
-            id: "request",
-            label: "Richiesta",
-            placeholder: "Incolla la richiesta o descrivila con parole tue",
-            multiline: true,
-          },
-        ],
-        prompt:
-          "Trasforma questa richiesta in requisiti chiari e verificabili, in italiano:\n\n{{request}}\n\nPer ognuno indica criteri di accettazione e casi limite. Elenca a parte ambiguità e domande. Non modificare file.",
-      },
-      {
-        id: "backlog",
-        label: "Prepara il backlog",
-        description: "Dividi un obiettivo in attività ordinate per priorità.",
-        fields: [
-          {
-            id: "goal",
-            label: "Obiettivo",
-            placeholder: "Quale risultato vuoi raggiungere?",
-            multiline: true,
-          },
-        ],
-        prompt:
-          "Proponi un backlog in italiano per questo obiettivo:\n\n{{goal}}\n\nDividilo in user story piccole, con criteri di accettazione, dipendenze e priorità motivata. Non creare issue e non modificare file.",
-      },
-    ],
-  },
-  {
-    id: "software-engineer",
-    label: "Software Engineer",
-    shortLabel: "SE",
-    screens: [
-      CHAT_SCREEN,
-      { id: "issues", label: "Issue", icon: "issues", path: "/issues" },
-      { id: "pull-requests", label: "Pull request", icon: "pull-requests", path: "/pull-requests" },
-    ],
-    actions: [],
-  },
-];
+const CHAT: ScreenConfig = { id: "chat", label: "Chat", icon: "chat", type: "page", page: "chat" };
 
-/** A role without its own experience yet shows the chat. */
-export function toRole({ id, name }: { readonly id: string; readonly name: string }): Role {
-  const known = ROLE_EXPERIENCES.find((role) => role.id === id);
-  if (known) return { ...known, label: name };
-  return { id, label: name, shortLabel: shorten(name), screens: [CHAT_SCREEN], actions: [] };
+/**
+ * Hiding a screen is not access control: the server checks permissions. What this app cannot show
+ * is left out, and a role it cannot read at all says so.
+ */
+export function toRole({ id, name, config }: AssignedRole): Role {
+  const supported = isSupported(config);
+  const [first, ...others] = (supported ? config.screens : []).flatMap(toScreen);
+  return {
+    id,
+    label: supported ? config.name : name,
+    shortLabel: supported ? config.shortName : name.slice(0, 2).toUpperCase(),
+    screens: first ? [first, ...others] : [OUTDATED_APP, ...toScreen(CHAT)],
+  };
 }
 
-function shorten(name: string): string {
-  const words = name.split(/\s+/).filter(Boolean);
-  const letters = words.length > 1 ? words.map((word) => word[0]).join("") : (words[0] ?? "");
-  return letters.slice(0, 3).toUpperCase();
+const isSupported = (config: unknown): config is RoleConfig =>
+  typeof config === "object" && config !== null && "schema" in config && config.schema === 1;
+
+function toScreen(screen: ScreenConfig): ReadonlyArray<RoleScreen> {
+  const { id, label, icon } = screen;
+  switch (screen.type) {
+    case "page": {
+      const path = PAGE_PATHS[screen.page];
+      return path === undefined ? [] : [{ id, label, icon, path }];
+    }
+    case "blocks": {
+      const { title, blocks } = screen;
+      return [{ id, label, icon, path: blocksPath(id), content: { title, blocks } }];
+    }
+    default:
+      return [];
+  }
 }
+
+export const blocksPath = (screenId: string) =>
+  `${ROLE_HOME_PATH}?screen=${encodeURIComponent(screenId)}`;
+
+const OUTDATED_APP: RoleScreen = {
+  id: "outdated-app",
+  label: "Avviso",
+  icon: "home",
+  path: blocksPath("outdated-app"),
+  content: {
+    title: "Aggiorna l'app",
+    blocks: [{ type: "text", text: "Questo ruolo richiede una versione più recente dell'app." }],
+  },
+};
 
 export function resolveActiveRole(
   assigned: readonly Role[],
@@ -127,26 +89,157 @@ export function resolveActiveRole(
   return assigned.find((role) => role.id === storedId) ?? assigned[0];
 }
 
-export function activeScreenId(role: Role, pathname: string): string | null {
+/** `screenId` is the `screen` parameter of the address. */
+export function activeScreenId(role: Role, pathname: string, screenId: unknown): string | null {
+  if (pathname === ROLE_HOME_PATH) return findBlocksScreen(role, screenId)?.id ?? null;
   const owner = role.screens.find(
     (screen) =>
       screen.path !== "/" && (pathname === screen.path || pathname.startsWith(`${screen.path}/`)),
   );
   if (owner) return owner.id;
   // Threads and drafts have their own URLs; pages that belong to no screen highlight nothing.
-  const isUtilityPage = /^\/(org|issues|pull-requests|workflows|usage|settings|projects)(\/|$)/;
+  const isUtilityPage = /^\/(issues|pull-requests|workflows|usage|settings|projects)(\/|$)/;
   if (isUtilityPage.test(pathname)) return null;
   return role.screens.find((screen) => screen.path === "/")?.id ?? null;
+}
+
+/** Without a valid `screenId`, for example after a new publication, the first one. */
+export function findBlocksScreen(role: Role, screenId: unknown): RoleScreen | undefined {
+  const screens = role.screens.filter((screen) => screen.content);
+  return screens.find((screen) => screen.id === String(screenId)) ?? screens[0];
 }
 
 /** The limit T3 Code puts on the prompt of a `/new` link. */
 export const MAX_PROMPT_LENGTH = 8_000;
 
-export function buildPrompt(action: RoleAction, values: Readonly<Record<string, string>>): string {
-  return action.prompt.replace(/\{\{(\w+)\}\}/g, (_match, id: string) => (values[id] ?? "").trim());
+/** False for a kind of button that only newer apps know. */
+export const canRun = ({ run }: RoleButton): boolean =>
+  run.type === "prompt" || run.type === "skill" || run.type === "tool";
+
+/** Every button ends in a draft for the agent, which the user reviews before sending. */
+export function buildPrompt(run: ButtonRun, values: Readonly<Record<string, string>>): string {
+  const fill = (template: string) =>
+    template.replace(/\{\{(\w+)\}\}/g, (_match, id: string) => (values[id] ?? "").trim());
+  switch (run.type) {
+    case "prompt":
+      return fill(run.prompt);
+    case "skill":
+      // How T3 Code writes a skill in a prompt, for every agent.
+      return `$${run.skill} ${fill(run.input ?? "")}`.trim();
+    case "tool":
+      return [
+        `Usa lo strumento "${run.tool}" del server MCP "${run.server}".`,
+        ...Object.entries(run.arguments).map(([name, value]) => `${name}: ${fill(value)}`),
+      ].join("\n");
+  }
 }
 
 /** A prefilled draft: T3 Code never sends it without the user. */
 export function draftHref(prompt: string): string {
   return `/new?prompt=${encodeURIComponent(prompt)}`;
 }
+
+/** Shown without a company server. */
+const DEMO_CONFIGS: Readonly<Record<string, RoleConfig>> = {
+  "product-owner": {
+    schema: 1,
+    name: "Product Owner",
+    shortName: "PO",
+    screens: [
+      {
+        id: "home",
+        label: "Attività",
+        icon: "home",
+        type: "blocks",
+        title: "Cosa vuoi preparare?",
+        blocks: [
+          {
+            type: "buttons",
+            buttons: [
+              {
+                id: "prd",
+                label: "Scrivi un PRD",
+                description: "Parti da un problema e ottieni una prima bozza da rivedere.",
+                fields: [
+                  {
+                    id: "title",
+                    label: "Nome dell'iniziativa",
+                    placeholder: "Es. Accesso con SSO",
+                  },
+                  {
+                    id: "problem",
+                    label: "Problema da risolvere",
+                    placeholder: "Chi ha il problema e cosa succede oggi?",
+                    multiline: true,
+                  },
+                ],
+                run: {
+                  type: "prompt",
+                  prompt:
+                    "Aiutami a scrivere un PRD in italiano per: {{title}}\n\nProblema:\n{{problem}}\n\nPrima fammi le domande indispensabili. Poi proponi obiettivi, utenti, requisiti, esclusioni, metriche di successo e questioni aperte. Segnala le ipotesi e non modificare file.",
+                },
+              },
+              {
+                id: "requirements",
+                label: "Definisci i requisiti",
+                description: "Trasforma una richiesta in requisiti verificabili.",
+                fields: [
+                  {
+                    id: "request",
+                    label: "Richiesta",
+                    placeholder: "Incolla la richiesta o descrivila con parole tue",
+                    multiline: true,
+                  },
+                ],
+                run: {
+                  type: "prompt",
+                  prompt:
+                    "Trasforma questa richiesta in requisiti chiari e verificabili, in italiano:\n\n{{request}}\n\nPer ognuno indica criteri di accettazione e casi limite. Elenca a parte ambiguità e domande. Non modificare file.",
+                },
+              },
+              {
+                id: "backlog",
+                label: "Prepara il backlog",
+                description: "Dividi un obiettivo in attività ordinate per priorità.",
+                fields: [
+                  {
+                    id: "goal",
+                    label: "Obiettivo",
+                    placeholder: "Quale risultato vuoi raggiungere?",
+                    multiline: true,
+                  },
+                ],
+                run: {
+                  type: "prompt",
+                  prompt:
+                    "Proponi un backlog in italiano per questo obiettivo:\n\n{{goal}}\n\nDividilo in user story piccole, con criteri di accettazione, dipendenze e priorità motivata. Non creare issue e non modificare file.",
+                },
+              },
+            ],
+          },
+        ],
+      },
+      CHAT,
+    ],
+  },
+  "software-engineer": {
+    schema: 1,
+    name: "Software Engineer",
+    shortName: "SE",
+    screens: [
+      CHAT,
+      { id: "issues", label: "Issue", icon: "issues", type: "page", page: "issues" },
+      {
+        id: "pull-requests",
+        label: "Pull request",
+        icon: "pull-requests",
+        type: "page",
+        page: "pull-requests",
+      },
+    ],
+  },
+};
+
+export const DEMO_ROLES: ReadonlyArray<Role> = Object.entries(DEMO_CONFIGS).map(([id, config]) =>
+  toRole({ id, name: config.name, version: 1, config }),
+);

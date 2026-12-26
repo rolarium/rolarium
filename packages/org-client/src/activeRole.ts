@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 
 import { useAccount } from "./account";
-import { resolveActiveRole, type Role, ROLE_EXPERIENCES, toRole } from "./roles";
+import { DEMO_ROLES, resolveActiveRole, type Role, toRole } from "./roles";
 
 const STORAGE_KEY = "rolegate:active-role";
 const listeners = new Set<() => void>();
@@ -39,7 +39,7 @@ function subscribe(listener: () => void) {
 export function useAssignedRoles(): readonly Role[] {
   const account = useAccount();
   return useMemo(() => {
-    if (account.status === "disabled") return ROLE_EXPERIENCES;
+    if (account.status === "disabled") return DEMO_ROLES;
     return account.status === "signed-in" ? account.user.roles.map(toRole) : [];
   }, [account]);
 }

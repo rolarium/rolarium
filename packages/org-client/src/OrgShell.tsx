@@ -1,26 +1,43 @@
 import { Menu } from "@base-ui/react/menu";
 import { type AnyRouter, useRouterState } from "@tanstack/react-router";
 import {
+  BriefcaseIcon,
+  CalendarIcon,
+  ChartColumnIcon,
   CheckIcon,
   ChevronDownIcon,
   CircleDotIcon,
+  FileTextIcon,
   GitBranchIcon,
   LayoutGridIcon,
   type LucideIcon,
   MessageSquareIcon,
+  SearchIcon,
+  ShieldIcon,
+  SquareIcon,
+  TableIcon,
+  UsersIcon,
 } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";
 
 import { useAccount } from "./account";
 import { AccountGate, AccountMenu } from "./AccountGate";
 import { selectRole, useActiveRole, useAssignedRoles } from "./activeRole";
-import { activeScreenId, type Role, ROLE_HOME_PATH, type ScreenIcon } from "./roles";
+import { activeScreenId, type Role, ROLE_HOME_PATH } from "./roles";
 
-const ICONS: Record<ScreenIcon, LucideIcon> = {
+const ICONS: Readonly<Record<string, LucideIcon>> = {
+  briefcase: BriefcaseIcon,
+  calendar: CalendarIcon,
+  chart: ChartColumnIcon,
   chat: MessageSquareIcon,
+  document: FileTextIcon,
   home: LayoutGridIcon,
   issues: CircleDotIcon,
+  people: UsersIcon,
   "pull-requests": GitBranchIcon,
+  search: SearchIcon,
+  shield: ShieldIcon,
+  table: TableIcon,
 };
 
 // Pages shown before sign-in, to guests, or without the app shell.
@@ -50,10 +67,29 @@ export function OrgShell({
   const role = useActiveRole();
   // T3 Code starts only once we know who is using it.
   if (!role) return <AccountGate account={account} />;
+  return (
+    <RoleShell router={router} pathname={pathname} role={role}>
+      {children}
+    </RoleShell>
+  );
+}
+
+function RoleShell({
+  router,
+  pathname,
+  role,
+  children,
+}: {
+  readonly router: AnyRouter;
+  readonly pathname: string;
+  readonly role: Role;
+  readonly children: ReactNode;
+}) {
   const showRail = !PAGES_WITHOUT_RAIL.test(pathname);
   // The wrapper stays when the rail hides, so T3 Code never remounts.
   return (
     <div className="flex h-dvh w-full overflow-hidden">
+      <StartScreen router={router} pathname={pathname} role={role} />
       {showRail ? <RoleRail router={router} pathname={pathname} role={role} /> : null}
       <div
         // RoleHome turns itself visible again: what it covers must also leave the tab order.
@@ -67,6 +103,31 @@ export function OrgShell({
   );
 }
 
+/**
+ * An app opened on its start page goes to the role's first screen, once; after T3 Code's welcome
+ * page, if there is one. It comes before the app in the tree, so that it runs before T3 Code turns
+ * the start page into a new draft.
+ */
+function StartScreen({
+  router,
+  pathname,
+  role,
+}: {
+  readonly router: AnyRouter;
+  readonly pathname: string;
+  readonly role: Role;
+}) {
+  const done = useRef(false);
+  const { path } = role.screens[0];
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Moves the router, which lives outside React, once it is about to start.
+  useLayoutEffect(() => {
+    if (done.current || PAGES_WITHOUT_RAIL.test(pathname)) return;
+    done.current = true;
+    if (path !== "/" && pathname === "/") router.history.replace(path);
+  }, [router, pathname, path]);
+  return null;
+}
+
 function RoleRail({
   router,
   pathname,
@@ -78,7 +139,11 @@ function RoleRail({
 }) {
   const account = useAccount();
   const roles = useAssignedRoles();
-  const activeId = activeScreenId(role, pathname);
+  const screenId = useRouterState({
+    router,
+    select: (state) => (state.location.search as { readonly screen?: unknown }).screen,
+  });
+  const activeId = activeScreenId(role, pathname, screenId);
   return (
     <nav
       aria-label="Ruolo e schermate"
@@ -101,7 +166,7 @@ function RoleRail({
         />
       ) : null}
       {role.screens.map((screen) => {
-        const Icon = ICONS[screen.icon];
+        const Icon = ICONS[screen.icon] ?? SquareIcon;
         const active = screen.id === activeId;
         return (
           <button

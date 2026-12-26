@@ -118,7 +118,7 @@ export function AccountMenu({
               ) : null}
               {offline ? (
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Server non raggiungibile: ruoli dell'ultimo collegamento.
+                  Ruoli non aggiornati: sono quelli dell'ultimo collegamento.
                 </p>
               ) : null}
             </div>
