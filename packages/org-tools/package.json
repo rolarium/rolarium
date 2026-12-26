@@ -1,0 +1,14 @@
+{
+  "name": "@rolegate/tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check:upstream": "node src/check-upstream-patches.ts",
+    "test": "vp test run --config ../../vite.config.ts --dir .",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}
