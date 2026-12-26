@@ -36,9 +36,10 @@ export const ROLE_HOME_PATH = "/org";
 
 const CHAT_SCREEN: RoleScreen = { id: "chat", label: "Chat", icon: "chat", path: "/" };
 
-// Demo data. The company server will own roles and assignments (ADR 0005, ADR 0006); until then
-// nothing here restricts access.
-export const DEMO_ROLES: readonly [Role, ...Role[]] = [
+// The company server decides who has which role; here is what each one shows, until roles become
+// configuration (ADR 0006). Hiding a screen is not access control: the server checks permissions.
+// Without a company server, these are also the demo roles.
+export const ROLE_EXPERIENCES: readonly Role[] = [
   {
     id: "product-owner",
     label: "Product Owner",
@@ -106,10 +107,23 @@ export const DEMO_ROLES: readonly [Role, ...Role[]] = [
   },
 ];
 
+/** A role without its own experience yet shows the chat. */
+export function toRole({ id, name }: { readonly id: string; readonly name: string }): Role {
+  const known = ROLE_EXPERIENCES.find((role) => role.id === id);
+  if (known) return { ...known, label: name };
+  return { id, label: name, shortLabel: shorten(name), screens: [CHAT_SCREEN], actions: [] };
+}
+
+function shorten(name: string): string {
+  const words = name.split(/\s+/).filter(Boolean);
+  const letters = words.length > 1 ? words.map((word) => word[0]).join("") : (words[0] ?? "");
+  return letters.slice(0, 3).toUpperCase();
+}
+
 export function resolveActiveRole(
-  assigned: readonly [Role, ...Role[]],
+  assigned: readonly Role[],
   storedId: string | null,
-): Role {
+): Role | undefined {
   return assigned.find((role) => role.id === storedId) ?? assigned[0];
 }
 

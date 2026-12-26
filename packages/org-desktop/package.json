@@ -1,0 +1,26 @@
+{
+  "name": "@rolegate/desktop",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./main": {
+      "types": "./src/main.ts",
+      "import": "./src/main.ts"
+    },
+    "./preload": {
+      "types": "./src/preload.ts",
+      "import": "./src/preload.ts"
+    }
+  },
+  "scripts": {
+    "test": "vp test run --config ../../vite.config.ts --dir .",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "dependencies": {
+    "@rolegate/client": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

@@ -11,6 +11,7 @@ import type {
 import { exposeClerkBridge } from "@clerk/electron/preload";
 import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
 
+import { exposeCompanyAccount } from "../../../packages/org-desktop/src/preload.ts";
 import * as IpcChannels from "./ipc/channels.ts";
 import { mergeLegacyLocalStorage } from "./legacyLocalStorageMerge.ts";
 
@@ -34,6 +35,7 @@ function isSnapShotEvent(value: unknown): value is DesktopSnapShotEvent {
 }
 
 exposeClerkBridge({ passkeys: true });
+exposeCompanyAccount({ contextBridge, ipcRenderer });
 
 // Runs before any app script reads localStorage. See DesktopLegacyLocalStorage.
 try {

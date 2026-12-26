@@ -6,6 +6,10 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./src/index.ts"
+    },
+    "./account": {
+      "types": "./src/accountContract.ts",
+      "import": "./src/accountContract.ts"
     }
   },
   "scripts": {

@@ -1,4 +1,4 @@
-import { DEMO_ROLES, draftHref, MAX_PROMPT_LENGTH } from "@rolegate/client";
+import { draftHref, MAX_PROMPT_LENGTH, ROLE_EXPERIENCES } from "@rolegate/client";
 import { parseNewThreadLink } from "@t3tools/client-runtime/prompt-links";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { describe, expect, it } from "vite-plus/test";
@@ -10,7 +10,7 @@ import { getRouter } from "./router";
 describe("org seams", () => {
   it("keeps a page for every role screen", () => {
     const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
-    const missing = DEMO_ROLES.flatMap((role) => role.screens)
+    const missing = ROLE_EXPERIENCES.flatMap((role) => role.screens)
       .map((screen) => screen.path)
       .filter((path) => router.getMatchedRoutes(path).foundRoute === undefined);
     expect(missing).toEqual([]);
