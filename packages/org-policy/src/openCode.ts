@@ -2,10 +2,10 @@ import type { Relay } from "./claudeAccess.ts";
 import type { RoleLimits, RoleModel } from "./roleLimits.ts";
 
 /** The only provider OpenCode has with a company server. */
-export const OPENCODE_PROVIDER = "rolegate";
+export const OPENCODE_PROVIDER = "rolarium";
 
 /** What the relay for models reads. OpenCode puts its own `Authorization` over any other. */
-export const MODEL_KEY_HEADER = "x-rolegate-key";
+export const MODEL_KEY_HEADER = "x-rolarium-key";
 
 /**
  * Our plugin depends on hooks that OpenCode can change, and one that no longer runs gives no error.

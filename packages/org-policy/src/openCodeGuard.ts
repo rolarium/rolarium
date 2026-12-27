@@ -207,7 +207,7 @@ export const openCodeCatalog = (): string =>
 
 const folder = NodePath.join(
   NodeOS.tmpdir(),
-  `rolegate-opencode-${NodeCrypto.randomBytes(12).toString("hex")}`,
+  `rolarium-opencode-${NodeCrypto.randomBytes(12).toString("hex")}`,
 );
 
 /**
@@ -230,7 +230,7 @@ export async function openCodeEnvironment(
   await NodeFS.promises.writeFile(NodePath.join(plugin, "index.js"), OPENCODE_PLUGIN);
   await NodeFS.promises.writeFile(
     NodePath.join(plugin, "package.json"),
-    JSON.stringify({ name: "rolegate-guard", version: "1.0.0", type: "module", main: "index.js" }),
+    JSON.stringify({ name: "rolarium-guard", version: "1.0.0", type: "module", main: "index.js" }),
   );
   const models = role?.openCode?.models ?? [];
   const local = [environment.NO_PROXY ?? environment.no_proxy, "127.0.0.1"]
@@ -241,8 +241,8 @@ export async function openCodeEnvironment(
     ...kept,
     NO_PROXY: local,
     no_proxy: local,
-    ROLEGATE_GUARD_URL: guard.url,
-    ROLEGATE_GUARD_KEY: guard.key,
+    ROLARIUM_GUARD_URL: guard.url,
+    ROLARIUM_GUARD_KEY: guard.key,
     OPENCODE_CONFIG_DIR: config,
     OPENCODE_CONFIG_PROJECT_DISABLE: "1",
     OPENCODE_DISABLE_AUTOUPDATE: "1",

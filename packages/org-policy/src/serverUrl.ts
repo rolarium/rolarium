@@ -29,5 +29,5 @@ export function configuredServerUrl(
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") return `${file} is not valid`;
     }
   }
-  return environment.ROLEGATE_SERVER_URL || undefined;
+  return environment.ROLARIUM_SERVER_URL || undefined;
 }

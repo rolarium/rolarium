@@ -7,8 +7,8 @@ import { askDocumentEndpoint } from "./documentEndpoint.ts";
 import type { RoleLimits } from "./roleLimits.ts";
 import { configuredServerUrl } from "./serverUrl.ts";
 
-const FILE_VARIABLE = "ROLEGATE_LIMITS_FILE";
-const KEY_VARIABLE = "ROLEGATE_LIMITS_KEY";
+const FILE_VARIABLE = "ROLARIUM_LIMITS_FILE";
+const KEY_VARIABLE = "ROLARIUM_LIMITS_KEY";
 
 interface Content {
   /** Grows at every write: an older file, put back, is refused. */

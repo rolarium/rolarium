@@ -37,7 +37,7 @@ const read = (path: string) => refuseToolInput(context, { file_path: path });
 const run = (command: string) => refuseToolInput(context, { command });
 
 beforeEach(() => {
-  base = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rolegate-")));
+  base = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rolarium-")));
   project = NodePath.join(base, "project");
   NodeFS.mkdirSync(NodePath.join(base, "attachments"), { recursive: true });
   write(NodePath.join(project, "src/index.ts"), "export {};");
@@ -273,7 +273,7 @@ describe("the desktop app's endpoint", () => {
 
 it("prefers the administrator's server address to the user's", () => {
   const file = NodePath.join(base, "config.json");
-  const environment = { ROLEGATE_SERVER_URL: "https://user.example" };
+  const environment = { ROLARIUM_SERVER_URL: "https://user.example" };
   expect(configuredServerUrl(environment, file)).toBe("https://user.example");
   expect(configuredServerUrl({}, file)).toBeUndefined();
   write(file, '{"serverUrl":"https://company.example"}');

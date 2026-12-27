@@ -199,7 +199,7 @@ export class CompanyAccount {
         "/api/documents/check",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-Rolegate-Role": role },
+          headers: { "Content-Type": "application/json", "X-Rolarium-Role": role },
           body: JSON.stringify(check),
           signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
         },
@@ -222,7 +222,7 @@ export class CompanyAccount {
     const role = this.#activeRoleId;
     if (!session || !role) return null;
     const sent = new Headers(headers);
-    sent.set("X-Rolegate-Role", role);
+    sent.set("X-Rolarium-Role", role);
     const init = { method: "POST", headers: sent, body, signal };
     const response = await this.#request(`/gateway/${gateway}${path}`, init, session.token);
     if (response.status !== 401) return response;

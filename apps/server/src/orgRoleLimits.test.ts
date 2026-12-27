@@ -69,7 +69,7 @@ describe("role limits", () => {
     const names = () => resolveAgentTools(settings, null).servers.map(({ name }) => name);
     assert.deepEqual(names(), ["crm", "personal"]);
 
-    const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rolegate-server-"));
+    const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rolarium-server-"));
     const before = { ...process.env };
     try {
       const writer = new LimitsWriter();

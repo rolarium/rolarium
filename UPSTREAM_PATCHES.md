@@ -67,7 +67,7 @@ File nuovi nelle cartelle di T3 Code:
 - `apps/web/src/AppRoot.account.browser.test.tsx`: verifica accesso e ruoli assegnati.
 - `apps/web/src/state/roleLimits.ts`: applica alla UI i limiti del ruolo attivo.
 - `apps/web/src/state/roleLimits.test.ts`: verifica che la UI non offra altro.
-- `apps/server/src/orgAccountHttp.ts`: rotta `/api/rolegate/account`, protetta dalla sessione di T3 Code.
+- `apps/server/src/orgAccountHttp.ts`: rotta `/api/rolarium/account`, protetta dalla sessione di T3 Code.
 - `apps/server/src/orgRoleLimits.test.ts`: verifica gli agganci dei limiti nel server.
 - `.github/workflows/org-upstream-patches.yml`: esegue il controllo qui sotto.
 - `UPSTREAM_PATCHES.md`: questo elenco.

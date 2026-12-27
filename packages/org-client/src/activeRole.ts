@@ -4,7 +4,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { type ClientAccount, setActiveRole, useAccount } from "./account";
 import { DEMO_ROLES, resolveActiveRole, type Role, toRole } from "./roles";
 
-const STORAGE_KEY = "rolegate:active-role";
+const STORAGE_KEY = "rolarium:active-role";
 const listeners = new Set<() => void>();
 const limitsListeners = new Set<() => void>();
 let limits: RoleLimits | null | undefined;

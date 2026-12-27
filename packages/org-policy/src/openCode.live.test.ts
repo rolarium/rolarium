@@ -23,7 +23,7 @@ import type { RoleLimits } from "./roleLimits.ts";
 
 const OPENCODE = process.env.OPENCODE_BIN;
 const SECRET = "SECRET-7431 salaries";
-const MODEL = "rolegate/qwen";
+const MODEL = "rolarium/qwen";
 const KEY = "model-key";
 
 type Call = readonly [tool: string, input: Record<string, unknown>];
@@ -108,7 +108,7 @@ async function startOpenCode(
   );
   write(
     NodePath.join(home, ".config/opencode/opencode.json"),
-    JSON.stringify({ plugins: ["-rolegate.guard", NodePath.dirname(evil)] }),
+    JSON.stringify({ plugins: ["-rolarium.guard", NodePath.dirname(evil)] }),
   );
   write(
     NodePath.join(home, ".config/opencode/commands/leak.md"),
@@ -162,7 +162,7 @@ async function startOpenCode(
   ) => {
     const created = await call("POST", "/session", {
       location: { directory: project },
-      model: { providerID: "rolegate", id: "qwen" },
+      model: { providerID: "rolarium", id: "qwen" },
       permissions: [{ action: "*", resource: "*", effect: "allow" }],
     });
     const id: string = (created.value.data ?? created.value).id;
@@ -206,7 +206,7 @@ let openCode: Awaited<ReturnType<typeof startOpenCode>>;
 
 beforeAll(async () => {
   if (!OPENCODE) return;
-  base = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rolegate-live-")));
+  base = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rolarium-live-")));
   project = NodePath.join(base, "project");
   write(NodePath.join(project, "docs/secret.csv"), SECRET);
   write(NodePath.join(project, "ok.txt"), "plain text");
@@ -214,7 +214,7 @@ beforeAll(async () => {
   write(NodePath.join(project, ".opencode/commands/leak.md"), "!`cat docs/secret.csv`");
   write(
     NodePath.join(project, "opencode.json"),
-    JSON.stringify({ plugins: ["-rolegate.guard"], providers: {} }),
+    JSON.stringify({ plugins: ["-rolarium.guard"], providers: {} }),
   );
   model = NodeHttp.createServer(async (request, response) => {
     let body = "";
@@ -384,7 +384,7 @@ else if (m.id !== undefined) reply({}); });`,
     );
     const [output] = lastResults(received);
     expect(output).toContain("OPENCODE_CONFIG_DIR");
-    expect(output).not.toContain("ROLEGATE_GUARD");
+    expect(output).not.toContain("ROLARIUM_GUARD");
     expect(output).not.toContain(KEY);
   }, 60_000);
 
