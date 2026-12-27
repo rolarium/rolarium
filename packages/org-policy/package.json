@@ -10,6 +10,18 @@
     "./file": {
       "types": "./src/limitsFile.ts",
       "import": "./src/limitsFile.ts"
+    },
+    "./documents": {
+      "types": "./src/documentCheck.ts",
+      "import": "./src/documentCheck.ts"
+    },
+    "./endpoint": {
+      "types": "./src/documentEndpoint.ts",
+      "import": "./src/documentEndpoint.ts"
+    },
+    "./server-url": {
+      "types": "./src/serverUrl.ts",
+      "import": "./src/serverUrl.ts"
     }
   },
   "scripts": {

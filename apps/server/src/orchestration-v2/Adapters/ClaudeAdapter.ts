@@ -310,6 +310,14 @@ import {
   allowsClaudeTool,
   toolRefusal,
 } from "../../../../../packages/org-policy/src/roleLimits.ts";
+import {
+  claudeGuard,
+  documentRefused,
+  type GuardContext,
+  refuseAttachments,
+  refuseClaudeOutput,
+  refuseToolInput,
+} from "../../../../../packages/org-policy/src/documentGuard.ts";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import {
   makeSubagentChildThread,
@@ -3020,6 +3028,10 @@ const subagentInstructions =
       },
     });
 
+// Claude Code adds a mentioned file to the prompt without a tool call, so no hook would see it. Left
+// as text, the mention makes Claude read the file with a tool.
+const FILE_MENTIONS_OFF = { CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1" };
+
 export function makeClaudeQueryOptions(input: {
   readonly modelSelection: ModelSelection;
   readonly modelCatalog?: ClaudeModelCatalog;
@@ -3053,6 +3065,8 @@ export function makeClaudeQueryOptions(input: {
   readonly onStop?: HookCallback;
   /** Refuses the MCP tools the role leaves out, in every permission mode. */
   readonly onPreToolUse?: HookCallback;
+  /** Withholds output that quotes documents the company does not allow. */
+  readonly onPostToolUse?: HookCallback;
   readonly supportedDialogKinds?: ClaudeQueryOptions["supportedDialogKinds"];
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly appendSystemPromptFileText?: string;
@@ -3134,6 +3148,7 @@ export function makeClaudeQueryOptions(input: {
   // A settings file path cannot take extra keys, so it goes through unchanged.
   const effectiveQuerySettings =
     (input.toolSearchOverride === undefined &&
+      input.role === undefined &&
       aliasOverrideEnv === undefined &&
       autoCompactWindow === undefined) ||
     typeof compactQuerySettings === "string"
@@ -3150,15 +3165,22 @@ export function makeClaudeQueryOptions(input: {
             ...(input.toolSearchOverride === undefined
               ? {}
               : { ENABLE_TOOL_SEARCH: input.toolSearchOverride }),
+            ...(input.role === undefined ? {} : FILE_MENTIONS_OFF),
           },
         } as ClaudeSdkSettings);
   const browserInstructions =
     input.mcpServers !== undefined && input.browserToolsAvailable === true;
   const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
   const environment =
-    input.claudeInChrome === true && browserInstructions && input.environment !== undefined
-      ? { ...input.environment, CLAUDE_CODE_ENABLE_CFC: "1" }
-      : input.environment;
+    input.environment === undefined
+      ? undefined
+      : {
+          ...input.environment,
+          ...(input.claudeInChrome === true && browserInstructions
+            ? { CLAUDE_CODE_ENABLE_CFC: "1" }
+            : {}),
+          ...(input.role === undefined ? {} : FILE_MENTIONS_OFF),
+        };
   const agentFeedback = input.mcpServers === undefined ? "off" : (input.agentFeedback ?? "off");
   const options: ClaudeAgentSdkQueryOptions = {
     model: compiledSelection.apiModelId,
@@ -3262,7 +3284,10 @@ export function makeClaudeQueryOptions(input: {
               : {}),
             ...(input.onPreToolUse === undefined
               ? {}
-              : { PreToolUse: [{ hooks: [input.onPreToolUse] }] }),
+              : { PreToolUse: [{ hooks: [input.onPreToolUse], onFailure: "block" as const }] }),
+            ...(input.onPostToolUse === undefined
+              ? {}
+              : { PostToolUse: [{ hooks: [input.onPostToolUse], onFailure: "block" as const }] }),
             ...(input.onStop === undefined ? {} : { Stop: [{ hooks: [input.onStop] }] }),
           },
         }
@@ -4140,6 +4165,7 @@ const makeClaudeUserMessageWithAttachments = Effect.fnUntraced(function* (input:
   readonly pdfReservation: Effect.Success<ReturnType<typeof reserveClaudePdfBudget>>;
   readonly skills?: ReadonlyMap<string, ClaudeSkillTarget>;
   readonly skillMentionsFrom?: number;
+  readonly guard: GuardContext | undefined;
 }) {
   if (input.attachments.length === 0) {
     const message = makeClaudeUserMessage({
@@ -4157,6 +4183,21 @@ const makeClaudeUserMessageWithAttachments = Effect.fnUntraced(function* (input:
     return message;
   }
 
+  const { guard } = input;
+  if (guard !== undefined) {
+    const files = input.attachments.flatMap((attachment) => {
+      const path = resolveAttachmentPath({ attachmentsDir: input.attachmentsDir, attachment });
+      return path === null ? [] : [{ path, attachment }];
+    });
+    const refusal = yield* Effect.promise(() => refuseAttachments(guard, files));
+    if (refusal !== undefined) {
+      return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+        driver: CLAUDE_PROVIDER,
+        detail: refusal,
+        cause: documentRefused(refusal),
+      });
+    }
+  }
   const textWithAttachmentPaths = yield* providerMessageTextWithAttachmentPaths({
     text: input.text,
     attachments: input.attachments,
@@ -16562,18 +16603,35 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           );
 
         let activeRole: ProviderAdapter.ProviderAdapterRuntimePolicy["role"];
-        const onPreToolUse: HookCallback = async (hookInput) =>
-          hookInput.hook_event_name === "PreToolUse" &&
-          activeRole !== undefined &&
-          !allowsClaudeTool(activeRole, hookInput.tool_name, hookInput.tool_input)
-            ? {
+        let activeGuard: GuardContext | undefined;
+        const guardFor = (policy: ProviderAdapter.ProviderAdapterRuntimePolicy) =>
+          claudeGuard(policy, attachmentsDir, adapterOptions.environment.CLAUDE_CONFIG_DIR);
+        const onPreToolUse: HookCallback = async (hookInput) => {
+          if (hookInput.hook_event_name !== "PreToolUse" || activeRole === undefined) return {};
+          const refusal = allowsClaudeTool(activeRole, hookInput.tool_name, hookInput.tool_input)
+            ? activeGuard && (await refuseToolInput(activeGuard, hookInput.tool_input))
+            : toolRefusal(activeRole, hookInput.tool_name);
+          return refusal === undefined
+            ? {}
+            : {
                 hookSpecificOutput: {
                   hookEventName: "PreToolUse",
                   permissionDecision: "deny",
-                  permissionDecisionReason: toolRefusal(activeRole, hookInput.tool_name),
+                  permissionDecisionReason: refusal,
                 },
-              }
-            : {};
+              };
+        };
+        const onPostToolUse: HookCallback = async (hookInput) => {
+          if (hookInput.hook_event_name !== "PostToolUse" || activeGuard === undefined) return {};
+          const updatedToolOutput = await refuseClaudeOutput(activeGuard, {
+            tool: hookInput.tool_name,
+            input: hookInput.tool_input,
+            output: hookInput.tool_response,
+          });
+          return updatedToolOutput === undefined
+            ? {}
+            : { hookSpecificOutput: { hookEventName: "PostToolUse", updatedToolOutput } };
+        };
 
         const openQuery = Effect.fnUntraced(function* (
           turnInput: ProviderAdapter.ProviderAdapterTurnInput,
@@ -16581,6 +16639,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           queryPolicy: Effect.Success<ReturnType<typeof queryPolicyForTurn>>,
         ) {
           activeRole = turnInput.runtimePolicy.role;
+          activeGuard = guardFor(turnInput.runtimePolicy);
           // Launch arguments can set a mode or approve tools on their own, past the role's limit.
           const claudeSettings =
             activeRole === undefined || activeRole.maxRuntimeMode === "full-access"
@@ -16914,7 +16973,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ...(turnInput.runtimePolicy.workspace === undefined
               ? {}
               : { workspace: turnInput.runtimePolicy.workspace }),
-            ...(activeRole === undefined ? {} : { role: activeRole, onPreToolUse }),
+            ...(activeRole === undefined ? {} : { role: activeRole, onPreToolUse, onPostToolUse }),
             attachmentsDir,
             settings: claudeSettings,
             promptSuggestions,
@@ -17461,6 +17520,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                                 .length,
                           }),
                       attachments: turnInput.message.attachments,
+                      guard: guardFor(turnInput.runtimePolicy),
                       attachmentsDir,
                       fileSystem,
                       pdfReservation,
@@ -18107,6 +18167,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             const prompt = yield* makeClaudeUserMessageWithAttachments({
               text: promptText,
               attachments: turnInput.message.attachments,
+              guard: guardFor(currentTurn.input.runtimePolicy),
               // "now" can interrupt a reply or a tool that cannot move to the background.
               priority: "next",
               uuid: steerUuid,

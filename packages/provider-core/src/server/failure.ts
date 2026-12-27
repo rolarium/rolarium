@@ -266,6 +266,8 @@ function curatedCauseMessages(cause: unknown): {
             category: categoryMessage(),
           };
         }
+        case "DocumentRefusedError":
+          return { known: stringField(cause, "message"), category: categoryMessage() };
         case "ContextHandoffDeliveryUncertainError":
           return {
             known:

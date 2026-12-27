@@ -43,6 +43,14 @@ import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import {
+  copilotGuard,
+  documentRefused,
+  refuseAttachments,
+  refuseMentions,
+  refuseToolInput,
+  refuseToolOutput,
+} from "../../../org-policy/src/documentGuard.ts";
 import { allowsCopilotTool, toolRefusal } from "../../../org-policy/src/roleLimits.ts";
 import { CopilotProviderCapabilities } from "./capabilities.ts";
 import { copilotImages } from "./images.ts";
@@ -631,6 +639,8 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
         // PortScanner.AGENT_THREAD_ENV, as a literal because this package cannot reach apps/server.
         T3CODE_THREAD_ID: input.threadId,
       };
+      const guardFor = (policy: ProviderAdapter.ProviderAdapterRuntimePolicy) =>
+        copilotGuard(policy, host.paths.attachmentsDir, options.environment.COPILOT_HOME);
       const client = yield* sdk
         .open({ binaryPath: options.binaryPath, environment, cwd, threadId: input.threadId })
         .pipe(
@@ -2208,15 +2218,31 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
           hooks: {
             enableRepositoryHooks: config.trusted,
             handlers: {
-              // Refuses the MCP tools the role leaves out, in every permission mode.
-              onPreToolUse: ({ toolName }) => {
+              // Refuses, in every permission mode, the MCP tools the role leaves out and the
+              // documents the company does not allow.
+              onPreToolUse: async ({ toolName, toolArgs }) => {
                 const { role } = state.policy;
-                return role === undefined || allowsCopilotTool(role, toolName)
+                if (role === undefined) return undefined;
+                const guard = guardFor(state.policy);
+                const refusal = allowsCopilotTool(role, toolName)
+                  ? guard && (await refuseToolInput(guard, toolArgs))
+                  : toolRefusal(role, toolName);
+                return refusal === undefined
                   ? undefined
-                  : {
-                      permissionDecision: "deny",
-                      permissionDecisionReason: toolRefusal(role, toolName),
-                    };
+                  : { permissionDecision: "deny", permissionDecisionReason: refusal };
+              },
+              onPostToolUse: async ({ toolName, toolArgs, toolResult }) => {
+                const guard = guardFor(state.policy);
+                const refusal =
+                  guard &&
+                  (await refuseToolOutput(guard, {
+                    tool: toolName,
+                    input: toolArgs,
+                    output: toolResult?.textResultForLlm,
+                  }));
+                return refusal === undefined
+                  ? undefined
+                  : { modifiedResult: { textResultForLlm: refusal, resultType: "denied" } };
               },
             },
           },
@@ -2556,7 +2582,24 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
       const resolveMessage = Effect.fnUntraced(function* (
         session: CopilotSessionHandle,
         message: ProviderAdapter.ProviderAdapterTurnMessage,
+        policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
       ) {
+        const guard = guardFor(policy);
+        if (guard !== undefined) {
+          const files = message.attachments.flatMap((attachment) => {
+            const file = host.resolveAttachmentPath(attachment);
+            return file === null ? [] : [{ path: file, attachment }];
+          });
+          // Copilot may add the content of a mentioned file without calling a tool.
+          const refusal = yield* Effect.promise(
+            async () =>
+              (await refuseAttachments(guard, files)) ??
+              (await refuseMentions(guard, message.text)),
+          );
+          if (refusal !== undefined) {
+            return yield* protocolError(refusal, { cause: documentRefused(refusal) });
+          }
+        }
         const text = yield* expandCommands(session, message.text);
         const prompt = yield* providerMessageTextWithAttachmentPaths({
           text,
@@ -2615,6 +2658,7 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
             : yield* resolveMessage(
                 session,
                 turnInput.resume === true ? { ...message, text: RESUME_PROMPT } : message,
+                turnInput.runtimePolicy,
               );
         const { wake } = state;
         // Only stored events can be rewound to, so an ephemeral one cannot name the turn.
@@ -2954,7 +2998,11 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
                   });
                 }
                 const { messageId } = steer.message;
-                const prompt = yield* resolveMessage(session, steer.message);
+                const prompt = yield* resolveMessage(
+                  session,
+                  steer.message,
+                  turn.input.runtimePolicy,
+                );
                 turn.unreadSteers.add(messageId);
                 yield* copilotCall("session.steer", () =>
                   session.send({ ...prompt, mode: "immediate", clientTurnId: messageId }),

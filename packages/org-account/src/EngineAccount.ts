@@ -1,6 +1,8 @@
 // oxlint-disable effecttsgo/global-date, effecttsgo/global-timers, effecttsgo/global-fetch -- Plain TypeScript inside T3 Code's server, which calls it from a single route.
 import type { AccountAnswer, AccountRequest } from "@rolegate/client/account";
-import { isDesktopLimited, setActiveRoleLimits } from "@rolegate/policy/file";
+import { isDesktopLimited, setActiveAccount } from "@rolegate/policy/file";
+import { configuredServerUrl } from "@rolegate/policy/server-url";
+import type { RoleLimits } from "@rolegate/policy";
 
 import { CompanyAccount } from "./CompanyAccount.ts";
 import { readServerUrl } from "./serverUrl.ts";
@@ -24,8 +26,7 @@ export class EngineAccount {
   #refreshedAt = 0;
 
   constructor(serverUrl: URL) {
-    let limits: Parameters<typeof setActiveRoleLimits>[0] = () => null;
-    setActiveRoleLimits(() => limits());
+    let limits = (): RoleLimits | null => null;
     this.#account = new CompanyAccount({
       serverUrl,
       fetch: (url, init) => fetch(url, init),
@@ -37,6 +38,10 @@ export class EngineAccount {
         limits = () => (expiresAt > Date.now() ? role : null);
       },
       now: Date.now,
+    });
+    setActiveAccount({
+      limits: () => limits(),
+      checkDocument: (document) => this.#account.checkDocument(document),
     });
     setInterval(() => this.#refresh(), REFRESH_INTERVAL_MS).unref();
   }
@@ -94,7 +99,7 @@ export function startEngineAccount(
   environment: NodeJS.ProcessEnv = process.env,
 ): EngineAccount | null {
   if (isDesktopLimited(environment)) return null;
-  const serverUrl = readServerUrl(environment.ROLEGATE_SERVER_URL);
+  const serverUrl = readServerUrl(configuredServerUrl(environment));
   return serverUrl && new EngineAccount(serverUrl);
 }
 

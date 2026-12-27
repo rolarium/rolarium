@@ -304,5 +304,5 @@ const layerDesktopRuntime = layerDesktopClerk.pipe(
   Layer.provideMerge(DesktopPreReadyPlatform.layer),
 );
 
-startCompanyAccount(Electron, process.env.ROLEGATE_SERVER_URL);
+startCompanyAccount(Electron);
 DesktopApp.program.pipe(Effect.provide(layerDesktopRuntime), NodeRuntime.runMain);
