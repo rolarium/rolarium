@@ -1,32 +1,32 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>com.t3tools.t3code</id>
+  <id>io.github.rolarium.rolarium</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
-  <name>T3 Code</name>
-  <summary>Desktop GUI for coding agents</summary>
-  <developer id="com.t3tools">
-    <name>T3 Tools Inc.</name>
+  <name>Rolarium</name>
+  <summary>Desktop client for AI agents, shaped around each person's role</summary>
+  <developer id="io.github.rolarium">
+    <name>Rolarium</name>
   </developer>
   <description>
     <p>
-      T3 Code is an open-source desktop app for coding agents. Work with your
-      existing agent subscriptions, review code changes, and run commands in
-      your projects.
+      Rolarium adds roles assigned by an administrator to a client for coding
+      agents. The role decides which screens, agents, models and tools a person
+      gets.
     </p>
     <p>
-      Connect from desktop, web, or mobile to continue working remotely.
+      Rolarium is an unofficial project based on the T3 Code source code. It is
+      not affiliated with, endorsed by or maintained by T3 Tools, Inc.
     </p>
   </description>
-  <launchable type="desktop-id">t3code.desktop</launchable>
-  <icon type="stock">t3code</icon>
+  <launchable type="desktop-id">rolarium.desktop</launchable>
+  <icon type="stock">rolarium</icon>
   <provides>
-    <binary>t3code</binary>
+    <binary>rolarium</binary>
   </provides>
   <categories>
     <category>Development</category>
   </categories>
-  <url type="homepage">https://t3.codes</url>
-  <url type="bugtracker">https://github.com/pingdotgg/t3code/issues</url>
-  <url type="vcs-browser">https://github.com/pingdotgg/t3code</url>
+  <url type="homepage">https://github.com/rolarium/rolarium</url>
+  <url type="vcs-browser">https://github.com/rolarium/rolarium</url>
 </component>

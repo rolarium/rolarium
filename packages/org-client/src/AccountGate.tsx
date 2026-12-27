@@ -1,5 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import { UserIcon } from "lucide-react";
+import { InfoIcon, UserIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cancelSignIn, type ClientAccount, signIn, signOut, signsInHere } from "./account";
@@ -12,7 +12,9 @@ export function AccountGate({ account }: { readonly account: ClientAccount }) {
       <div className="flex w-full max-w-sm flex-col items-start gap-4 [-webkit-app-region:no-drag]">
         <img src="/icon-192x192.png" alt="Rolarium" className="size-12" />
         <GateContent account={account} />
-        <Credit />
+        <div className="mt-6 border-t border-border pt-4">
+          <Credit />
+        </div>
       </div>
     </main>
   );
@@ -21,7 +23,7 @@ export function AccountGate({ account }: { readonly account: ClientAccount }) {
 /** T3 Code asks forks to state plainly that they are unofficial. */
 function Credit() {
   return (
-    <p className="mt-6 border-t border-border pt-4 text-xs text-muted-foreground">
+    <p className="text-xs text-muted-foreground">
       Rolarium is an unofficial project based on the{" "}
       <a
         href="https://github.com/pingdotgg/t3code"
@@ -123,39 +125,70 @@ function GateButton({
 }
 
 export function AccountMenu({
-  account: { user, offline },
+  account,
 }: {
   readonly account: Extract<AccountState, { status: "signed-in" }>;
 }) {
+  const { user, offline } = account;
   const name = user.name ?? user.email ?? "User";
+  return (
+    <RailMenu label={`Account: ${name}`} icon={<UserIcon aria-hidden className="size-4" />}>
+      <div className="mb-1 border-b border-border px-2 pt-1 pb-2">
+        <p className="font-medium">{name}</p>
+        {user.email && user.email !== name ? (
+          <p className="text-xs text-muted-foreground">{user.email}</p>
+        ) : null}
+        {offline ? (
+          <p className="mt-1 text-xs text-muted-foreground">
+            Roles may be out of date: these are from the last connection.
+          </p>
+        ) : null}
+      </div>
+      <Menu.Item
+        onClick={signOut}
+        className="cursor-default rounded-md px-2 py-1.5 outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+      >
+        Sign out
+      </Menu.Item>
+      <div className="mt-1 max-w-64 border-t border-border px-2 pt-2 pb-1">
+        <Credit />
+      </div>
+    </RailMenu>
+  );
+}
+
+/** Without a company server there is no account, but the credit must still be somewhere. */
+export function AboutMenu() {
+  return (
+    <RailMenu label="About Rolarium" icon={<InfoIcon aria-hidden className="size-4" />}>
+      <div className="max-w-64 px-2 py-1">
+        <Credit />
+      </div>
+    </RailMenu>
+  );
+}
+
+function RailMenu({
+  label,
+  icon,
+  children,
+}: {
+  readonly label: string;
+  readonly icon: ReactNode;
+  readonly children: ReactNode;
+}) {
   return (
     <Menu.Root>
       <Menu.Trigger
-        aria-label={`Account: ${name}`}
+        aria-label={label}
         className="mt-auto flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground outline-none [-webkit-app-region:no-drag] hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <UserIcon aria-hidden className="size-4" />
+        {icon}
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner side="right" align="end" sideOffset={8} className="z-50">
           <Menu.Popup className="min-w-52 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-lg outline-none">
-            <div className="mb-1 border-b border-border px-2 pt-1 pb-2">
-              <p className="font-medium">{name}</p>
-              {user.email && user.email !== name ? (
-                <p className="text-xs text-muted-foreground">{user.email}</p>
-              ) : null}
-              {offline ? (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Roles may be out of date: these are from the last connection.
-                </p>
-              ) : null}
-            </div>
-            <Menu.Item
-              onClick={signOut}
-              className="cursor-default rounded-md px-2 py-1.5 outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
-            >
-              Sign out
-            </Menu.Item>
+            {children}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

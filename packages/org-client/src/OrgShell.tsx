@@ -29,7 +29,7 @@ import {
 } from "react";
 
 import { recheckPairing, useAccount } from "./account";
-import { AccountGate, AccountMenu } from "./AccountGate";
+import { AboutMenu, AccountGate, AccountMenu } from "./AccountGate";
 import { activateRole, selectRole, useActiveRole, useAssignedRoles } from "./activeRole";
 import { activeScreenId, CLAUDE_CODE_PATH, type Role, ROLE_HOME_PATH } from "./roles";
 
@@ -214,7 +214,7 @@ function RoleRail({
           </button>
         );
       })}
-      {account.status === "signed-in" ? <AccountMenu account={account} /> : null}
+      {account.status === "signed-in" ? <AccountMenu account={account} /> : <AboutMenu />}
     </nav>
   );
 }

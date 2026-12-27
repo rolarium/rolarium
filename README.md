@@ -19,6 +19,10 @@ It is under development: there are no releases yet.
 - The guides in `docs/` are T3 Code's own and use its name.
 - The mobile apps and the website in this repository are T3 Code's. We do not build or publish them.
 
+## Privacy
+
+Rolarium sends no usage data to us or to T3 Tools, and does not use T3 Connect or T3 Code's updates. Your messages go to the AI services you use and, if your organization runs a Rolarium server, to that server.
+
 ## License
 
 [MIT](./LICENSE), like T3 Code. T3 Code's name and logos belong to T3 Tools, Inc.: see [TRADEMARK.md](./TRADEMARK.md).

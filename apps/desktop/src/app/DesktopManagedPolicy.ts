@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Electron from "electron";
 
+import { withoutT3Services } from "../../../../packages/org-policy/src/ownServices.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 
 type FoundPolicy = Effect.Success<ReturnType<typeof readManagedPolicy>>;
@@ -47,6 +48,10 @@ export const layer = Layer.effect(
     const { platform } = yield* DesktopEnvironment.DesktopEnvironment;
     const read = yield* Effect.cached(
       readManagedPolicy(platform).pipe(
+        Effect.map((found) => ({
+          source: found?.source ?? "Rolarium",
+          document: withoutT3Services(found?.document),
+        })),
         Effect.provideContext(
           yield* Effect.context<Effect.Services<ReturnType<typeof readManagedPolicy>>>(),
         ),

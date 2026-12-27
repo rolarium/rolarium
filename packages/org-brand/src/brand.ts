@@ -3,8 +3,11 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { hashSource } from "generaltranslation/id";
 
+import { applyIdentity, IDENTITY } from "./identity.ts";
+
 export const APP_NAME = "Rolarium";
-const T3_NAME = "T3 Code";
+/** Also as German joins it to another word: "T3-Code-Server". */
+const T3_NAME = /T3[ -]Code/g;
 
 const REPO_ROOT = NodePath.resolve(import.meta.dirname, "../../..");
 /** T3 Code's own files. Ours, in packages/org-*, name T3 Code only to credit it. */
@@ -12,7 +15,7 @@ const RENAMED_FILE =
   /^(?:apps\/(?:web|desktop|server)|scripts|packages\/(?!org-)[^/]+)\/(?:.*\/)?[^/]+\.(?:[cm]?[jt]sx?|json|html)$/;
 const CATALOG = /\/i18n\/translations\/[^/]+\.json$/;
 
-export const rename = (text: string) => text.replaceAll(T3_NAME, APP_NAME);
+export const rename = (text: string) => text.replace(T3_NAME, APP_NAME);
 
 /**
  * T3 Code finds a translation by the hash of its English text, so a renamed text needs a renamed
@@ -36,11 +39,11 @@ export function renameCatalog(
 
 /** The renamed content of a file, or null when it stays as it is. */
 export function renameFile(id: string, content: string): string | null {
-  if (!content.includes(T3_NAME)) return null;
   const file = id.replace(/[?#].*$/, "");
   const path = NodePath.relative(REPO_ROOT, file).replaceAll("\\", "/");
   if (!RENAMED_FILE.test(path) || path.includes("node_modules/")) return null;
-  if (!CATALOG.test(path)) return rename(content);
+  if (!content.match(T3_NAME) && !(path in IDENTITY)) return null;
+  if (!CATALOG.test(path)) return rename(applyIdentity(path, content));
   const english = NodeFS.readFileSync(NodePath.join(NodePath.dirname(file), "en.json"), "utf8");
   return JSON.stringify(renameCatalog(JSON.parse(content), JSON.parse(english)));
 }
@@ -50,5 +53,5 @@ const hash = (source: unknown, dataFormat: string) =>
 
 function renameValue(value: unknown): unknown {
   const text = JSON.stringify(value);
-  return text?.includes(T3_NAME) ? JSON.parse(rename(text)) : value;
+  return text?.match(T3_NAME) ? JSON.parse(rename(text)) : value;
 }
