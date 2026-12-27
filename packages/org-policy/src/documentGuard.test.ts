@@ -281,6 +281,6 @@ it("prefers the administrator's server address to the user's", () => {
   expect(configuredServerUrl({}, file)).toBe("https://company.example");
   for (const broken of ["{", "{}", '{"serverUrl":1}', "null"]) {
     write(file, broken);
-    expect(configuredServerUrl(environment, file)).toContain("non valido");
+    expect(configuredServerUrl(environment, file)).toContain("is not valid");
   }
 });

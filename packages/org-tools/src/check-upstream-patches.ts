@@ -17,7 +17,9 @@ const release = git("rev-parse", "FETCH_HEAD^{commit}").trim();
 const problems: Array<string> = [];
 // A squashed alignment has the right files but loses the shared history the next merge needs.
 if (git("merge-base", release, "HEAD").trim() !== release) {
-  problems.push(`${list.release}: non è nella storia del ramo. Va unita con merge, senza squash`);
+  problems.push(
+    `${list.release}: not in the branch's history. Bring it in with a merge, not a squash`,
+  );
 }
 problems.push(
   ...findProblems(
@@ -27,10 +29,10 @@ problems.push(
 );
 
 if (problems.length > 0) {
-  console.error(`Differenze non previste rispetto a T3 Code ${list.release}:`);
+  console.error(`Unexpected differences from T3 Code ${list.release}:`);
   for (const problem of problems) console.error(`- ${problem}`);
-  console.error("Sposta il codice in packages/org-* oppure aggiorna UPSTREAM_PATCHES.md.");
+  console.error("Move the code to packages/org-* or update UPSTREAM_PATCHES.md.");
   process.exitCode = 1;
 } else {
-  console.log(`Nessuna differenza imprevista rispetto a T3 Code ${list.release}.`);
+  console.log(`No unexpected differences from T3 Code ${list.release}.`);
 }

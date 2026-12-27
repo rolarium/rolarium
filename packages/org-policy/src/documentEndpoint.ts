@@ -27,7 +27,7 @@ export async function startDocumentEndpoint(
       let body = "";
       for await (const chunk of request) {
         body += String(chunk);
-        if (body.length > MAX_BODY) throw new Error("Richiesta troppo grande");
+        if (body.length > MAX_BODY) throw new Error("Request too large");
       }
       const answer = await check(JSON.parse(body) as DocumentCheck);
       response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(answer));

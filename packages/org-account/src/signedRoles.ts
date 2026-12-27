@@ -40,7 +40,7 @@ export function verifyRoles(signed: string, key: string, server: string): Verifi
 
 function decode(part: string): Record<string, unknown> {
   const value: unknown = JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
-  if (!isRecord(value)) throw new Error("Contenuto non valido");
+  if (!isRecord(value)) throw new Error("Invalid content");
   return value;
 }
 

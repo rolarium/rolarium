@@ -110,7 +110,7 @@ export class CompanyAccount {
         { server: this.#host.serverUrl.origin, token, rolesKey, signed },
         this.#host.serverUrl.origin,
       );
-      if (!session) throw new Error("Firma dei ruoli non valida");
+      if (!session) throw new Error("Invalid signature on the roles");
       if (this.#login !== login) {
         void this.#revoke(token);
         return false;
@@ -121,7 +121,7 @@ export class CompanyAccount {
     } catch (error) {
       if (this.#login !== login) return false;
       this.#login = null;
-      console.error("Accesso a Rolegate non riuscito:", error);
+      console.error("Rolegate sign-in failed:", error);
       this.#setState({
         status: "signed-out",
         message: timeout.aborted ? "Sign-in expired. Try again." : "Sign-in failed. Try again.",
@@ -159,7 +159,7 @@ export class CompanyAccount {
       if (response.ok) {
         const { signed } = await readJson(response);
         next = readSession({ ...session, signed }, session.server);
-        if (!next) console.error("Ruoli rifiutati: la firma del server non è valida.");
+        if (!next) console.error("Roles rejected: the server's signature is not valid.");
       }
     } catch {
       if (this.#session === session) this.#showOffline(session);
@@ -202,7 +202,7 @@ export class CompanyAccount {
       if (answer.decision === "allow") this.#allowed.set(key, now + ALLOWED_FOR_MS);
       return answer;
     } catch (error) {
-      console.error("Controllo del documento non riuscito:", error);
+      console.error("Document check failed:", error);
       return BLOCKED;
     }
   }
@@ -270,7 +270,7 @@ export class CompanyAccount {
 async function readJson(response: Response): Promise<Record<string, unknown>> {
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const value: unknown = await response.json();
-  if (!isRecord(value)) throw new Error("Risposta non valida");
+  if (!isRecord(value)) throw new Error("Invalid response");
   return value;
 }
 
