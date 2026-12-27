@@ -31,6 +31,10 @@
       "types": "./src/openCode.ts",
       "import": "./src/openCode.ts"
     },
+    "./own-services": {
+      "types": "./src/ownServices.ts",
+      "import": "./src/ownServices.ts"
+    },
     "./server-url": {
       "types": "./src/serverUrl.ts",
       "import": "./src/serverUrl.ts"

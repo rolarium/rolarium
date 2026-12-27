@@ -27,6 +27,7 @@ import {
   resolveRemotePolicy,
 } from "@t3tools/shared/managedPolicyFile";
 
+import { withoutT3Services } from "../../../../packages/org-policy/src/ownServices.ts";
 import { telemetryChannel } from "../config.ts";
 import * as ManagedLimits from "./managedLimits.ts";
 import * as ManagedProviders from "./managedProviders.ts";
@@ -235,7 +236,10 @@ const make = Effect.gen(function* () {
         checkRemote,
       ).pipe(
         Effect.flatMap((found) =>
-          fromDocument(found?.source ?? managedPolicyPath(platform), found?.document),
+          fromDocument(
+            found?.source ?? managedPolicyPath(platform),
+            withoutT3Services(found?.document),
+          ),
         ),
       ),
   });
