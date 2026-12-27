@@ -57,7 +57,15 @@ function parseUser(user: unknown, roles: unknown): AccountUser | null {
       typeof role.id === "string" &&
       typeof role.name === "string" &&
       typeof role.version === "number"
-        ? [{ id: role.id, name: role.name, version: role.version, config: role.config }]
+        ? [
+            {
+              id: role.id,
+              name: role.name,
+              version: role.version,
+              config: role.config,
+              models: role.models,
+            },
+          ]
         : [],
     ),
   };

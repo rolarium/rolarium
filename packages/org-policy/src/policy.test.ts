@@ -33,6 +33,7 @@ describe("role limits", () => {
       name: "Sales",
       instructions: "Rispondi in italiano.",
       providers: ["claudeAgent"],
+      models: [],
       tools: config.tools,
       maxRuntimeMode: "auto-accept-edits",
     });

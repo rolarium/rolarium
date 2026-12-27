@@ -2,7 +2,7 @@
 import type { AccountState } from "@rolegate/client/account";
 
 import { readRoleLimits, type RoleLimits } from "@rolegate/policy";
-import type { ClaudeRelay } from "@rolegate/policy/claude-access";
+import type { Relay } from "@rolegate/policy/claude-access";
 import {
   BLOCKED,
   type DocumentAnswer,
@@ -10,12 +10,11 @@ import {
   readAnswer,
 } from "@rolegate/policy/documents";
 
-import type { ForwardToClaude } from "./claudeRelay.ts";
 import { requestLoginCode } from "./loopbackLogin.ts";
+import type { Forward, Gateway } from "./relay.ts";
 import { isRecord, type VerifiedRoles, verifyRoles } from "./signedRoles.ts";
 
 const ROLES_PATH = "/api/me/signed-roles";
-const GATEWAY_PATH = "/gateway/claude";
 const REQUEST_TIMEOUT_MS = 10_000;
 /** Someone is waiting to send a message, and Copilot lets a slow hook through. */
 const CHECK_TIMEOUT_MS = 3_000;
@@ -34,8 +33,8 @@ export interface AccountHost {
   readonly onChange: (state: AccountState) => void;
   /** Tells the agents what they may do; null while they may not start. */
   readonly onLimits: (limits: RoleLimits | null, expiresAt: number) => void;
-  /** Where Claude Code reaches `forwardToClaude`; undefined when that could not start. */
-  readonly claudeRelay: () => ClaudeRelay | undefined;
+  /** Where agents reach `forward`; undefined when that could not start. */
+  readonly relay: (gateway: Gateway) => Relay | undefined;
   readonly now: () => number;
 }
 
@@ -213,14 +212,14 @@ export class CompanyAccount {
   }
 
   /** Sends a request of the chat to the company's gateway, as the active role. */
-  readonly forwardToClaude: ForwardToClaude = async (path, { headers, body, signal }) => {
+  readonly forward: Forward = async (gateway, path, { headers, body, signal }) => {
     const session = this.#session;
     const role = this.#activeRoleId;
     if (!session || !role) return null;
     const sent = new Headers(headers);
     sent.set("X-Rolegate-Role", role);
     const init = { method: "POST", headers: sent, body, signal };
-    const response = await this.#request(`${GATEWAY_PATH}${path}`, init, session.token);
+    const response = await this.#request(`/gateway/${gateway}${path}`, init, session.token);
     if (response.status !== 401) return response;
     // The session has ended. Claude Code would explain a 401 as its own sign-in.
     await response.body?.cancel();
@@ -261,9 +260,17 @@ export class CompanyAccount {
     const verified = this.#session?.verified;
     const role = verified?.user.roles.find(({ id }) => id === this.#activeRoleId);
     const limits = role ? readRoleLimits(role) : null;
-    const claude = verified?.ownClaudeLogin ? "own-login" : this.#host.claudeRelay();
+    const claude = verified?.ownClaudeLogin ? "own-login" : this.#host.relay("claude");
+    const relay = this.#host.relay("models");
+    const models = (verified?.user.roles ?? []).flatMap(
+      (each) => readRoleLimits(each)?.models ?? [],
+    );
+    const openCode = relay && {
+      relay,
+      models: [...new Map(models.map((model) => [model.id, model])).values()],
+    };
     this.#host.onLimits(
-      limits && { ...limits, ...(claude && { claude }) },
+      limits && { ...limits, ...(claude && { claude }), ...(openCode && { openCode }) },
       verified?.expiresAt ?? 0,
     );
   }

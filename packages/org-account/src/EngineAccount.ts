@@ -1,12 +1,11 @@
-// oxlint-disable effecttsgo/global-console, effecttsgo/global-date, effecttsgo/global-timers, effecttsgo/global-fetch -- Plain TypeScript inside T3 Code's server, which calls it from a single route.
+// oxlint-disable effecttsgo/global-date, effecttsgo/global-timers, effecttsgo/global-fetch -- Plain TypeScript inside T3 Code's server, which calls it from a single route.
 import type { AccountAnswer, AccountRequest } from "@rolegate/client/account";
 import { isDesktopLimited, setActiveAccount } from "@rolegate/policy/file";
 import { configuredServerUrl } from "@rolegate/policy/server-url";
 import type { RoleLimits } from "@rolegate/policy";
-import type { ClaudeRelay } from "@rolegate/policy/claude-access";
 
-import { startClaudeRelay } from "./claudeRelay.ts";
 import { CompanyAccount } from "./CompanyAccount.ts";
+import { startRelays } from "./relay.ts";
 import { readServerUrl } from "./serverUrl.ts";
 
 /** How long an admin's change can take to reach the agents. */
@@ -29,7 +28,7 @@ export class EngineAccount {
 
   constructor(serverUrl: URL) {
     let limits = (): RoleLimits | null => null;
-    let relay: ClaudeRelay | undefined;
+    let relay: Awaited<ReturnType<typeof startRelays>> | undefined;
     this.#account = new CompanyAccount({
       serverUrl,
       fetch: (url, init) => fetch(url, init),
@@ -40,14 +39,11 @@ export class EngineAccount {
       onLimits: (role, expiresAt) => {
         limits = () => (expiresAt > Date.now() ? role : null);
       },
-      claudeRelay: () => relay,
+      relay: (gateway) => relay?.(gateway),
       now: Date.now,
     });
     // Long before anyone can finish signing in.
-    startClaudeRelay(this.#account.forwardToClaude).then(
-      ({ url, key }) => (relay = { url, key }),
-      (error: unknown) => console.error("The chat cannot use Claude:", error),
-    );
+    void startRelays(this.#account.forward).then((started) => (relay = started));
     setActiveAccount({
       limits: () => limits(),
       checkDocument: (document) => this.#account.checkDocument(document),

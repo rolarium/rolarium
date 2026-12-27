@@ -2,7 +2,7 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-import { CompanyAccount, readServerUrl, startClaudeRelay } from "@rolegate/account";
+import { CompanyAccount, readServerUrl, startRelays } from "@rolegate/account";
 import type { AccountState } from "@rolegate/client/account";
 import { BLOCKED } from "@rolegate/policy/documents";
 import { startDocumentEndpoint } from "@rolegate/policy/endpoint";
@@ -72,12 +72,9 @@ export function startCompanyAccount(electron: MainElectron) {
           return undefined;
         });
         if (limits) limits.documents = endpoint?.url;
-        const relay = await startClaudeRelay(
-          async (path, init) => (await ready)?.forwardToClaude(path, init) ?? null,
-        ).catch((error: unknown) => {
-          console.error("The chat cannot use Claude:", error);
-          return undefined;
-        });
+        const relay = await startRelays(
+          async (gateway, path, init) => (await ready)?.forward(gateway, path, init) ?? null,
+        );
         writeLimits(() => limits?.open(NodePath.join(folder, "rolegate-limits")));
         return new CompanyAccount({
           serverUrl,
@@ -91,7 +88,7 @@ export function startCompanyAccount(electron: MainElectron) {
             }
           },
           onLimits: (role, expiresAt) => writeLimits(() => limits?.write(role, expiresAt)),
-          claudeRelay: () => relay && { url: relay.url, key: relay.key },
+          relay,
           now: Date.now,
         });
       })

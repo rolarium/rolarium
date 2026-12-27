@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as HttpClientError from "effect/http/HttpClientError";
 
+import { openCodeCatalog, openCodeEnvironment } from "../../../../org-policy/src/openCodeGuard.ts";
 import * as OpenCodeRuntime from "../OpenCodeRuntime.ts";
 import * as OpenCodeServerOwner from "../OpenCodeServerOwner.ts";
 import * as OpenCode2Client from "./OpenCode2ClientService.ts";
@@ -204,24 +205,37 @@ export const make = Effect.fn("OpenCode2Server.make")(function* (input: {
   }
 
   const password = yield* generatePassword;
+  // A server lists only the company models known when it started: after a change, a new one starts.
+  let startedCatalog = openCodeCatalog();
+  let lent: OpenCodeRuntime.OpenCodeServerProcess | undefined;
+  const retireOutdated = Effect.suspend(() =>
+    lent !== undefined && startedCatalog !== openCodeCatalog() ? owner.retire(lent) : Effect.void,
+  );
   const owner = yield* OpenCodeServerOwner.make({
     binaryPath: input.binaryPath,
     directory: input.directory,
-    environment: Effect.map(input.disableBackgroundCompaction ?? Effect.succeed(false), (disable) =>
-      serverEnvironment(input.environment, password, disable),
-    ),
+    environment: Effect.gen(function* () {
+      const disable = yield* input.disableBackgroundCompaction ?? Effect.succeed(false);
+      startedCatalog = openCodeCatalog();
+      const environment = yield* Effect.promise(() => openCodeEnvironment(input.environment));
+      return serverEnvironment(environment, password, disable);
+    }),
     verify: (url) => connectTo(url, password, false).pipe(Effect.flatMap(remember)),
   });
   return OpenCode2Server.of({
     withConnection: Effect.fn("OpenCode2Server.withConnection")(function (use) {
-      return owner.withServer((server) =>
-        latest?.url === server.url
-          ? use({
-              ...latest,
-              processExit: server.exitCode.pipe(Effect.asVoid),
-              retire: owner.retire(server),
-            })
-          : Effect.die(new Error("OpenCode 2 server was lent before verification.")),
+      return Effect.andThen(
+        retireOutdated,
+        owner.withServer((server) => {
+          lent = server;
+          return latest?.url === server.url
+            ? use({
+                ...latest,
+                processExit: server.exitCode.pipe(Effect.asVoid),
+                retire: owner.retire(server),
+              })
+            : Effect.die(new Error("OpenCode 2 server was lent before verification."));
+        }),
       );
     }),
     forget: Effect.void,

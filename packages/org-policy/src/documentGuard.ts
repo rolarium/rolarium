@@ -23,7 +23,7 @@ const DOCUMENT_FORMATS = new Set(
 
 /** Arguments that hold text to write or to look for, not files to read. */
 const TEXT_ARGUMENTS = new Set(
-  "content description file_text glob insert_line new_source new_str new_string old_str old_string pattern prompt query todos".split(
+  "content description file_text glob insert_line newString new_source new_str new_string oldString old_str old_string pattern prompt query todos".split(
     " ",
   ),
 );
@@ -53,7 +53,7 @@ export interface GuardedAttachment {
 }
 
 /** The parts of T3 Code's policy for a turn in use. */
-interface TurnPolicy {
+export interface TurnPolicy {
   readonly role?: unknown;
   readonly cwd: string | null;
   readonly workspace?: { readonly extraRoots: ReadonlyArray<string> } | undefined;
@@ -79,6 +79,23 @@ export const copilotGuard = (
   attachmentsDir: string,
   home = NodePath.join(NodeOS.homedir(), ".copilot"),
 ) => guardOf("githubCopilot", policy, attachmentsDir, [NodePath.join(home, "session-state")]);
+
+/** OpenCode keeps its notes and the output of long or background commands here. */
+export const openCodeContext = (
+  serviceId: string,
+  { cwd, workspace }: TurnPolicy,
+  attachmentsDir: string,
+  data = process.env.XDG_DATA_HOME ?? NodePath.join(NodeOS.homedir(), ".local", "share"),
+): GuardContext => ({
+  destination: `service:${serviceId}`,
+  cwd,
+  extraRoots: workspace?.extraRoots,
+  attachmentsDir,
+  agentFolders: [
+    NodePath.join(data, "opencode", "shell"),
+    NodePath.join(data, "opencode", "tool-output"),
+  ],
+});
 
 const guardOf = (
   destination: DocumentDestination,
@@ -111,11 +128,15 @@ export async function refuseToolOutput(
   context: GuardContext,
   call: { readonly tool: string; readonly input: unknown; readonly output: unknown },
 ): Promise<string | undefined> {
-  if (!QUOTING_TOOL.test(call.tool)) return undefined;
-  return forAgent(
-    await refuse(async () => checkFiles(context, await filesQuotedIn(call, context.cwd))),
-  );
+  return QUOTING_TOOL.test(call.tool) ? refuseQuotes(context, call) : undefined;
 }
+
+/** Why the model may not see a text with the content of files it names line by line. */
+export const refuseQuotes = async (
+  context: GuardContext,
+  call: { readonly input: unknown; readonly output: unknown },
+): Promise<string | undefined> =>
+  forAgent(await refuse(async () => checkFiles(context, await filesQuotedIn(call, context.cwd))));
 
 /** Why a message may not be sent with these attachments, or undefined. Never throws. */
 export const refuseAttachments = (

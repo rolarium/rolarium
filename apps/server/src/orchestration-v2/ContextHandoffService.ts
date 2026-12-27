@@ -31,6 +31,7 @@ import {
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { createOrchestrationV2TurnItemVisibility } from "@t3tools/shared/orchestrationV2Timeline";
+import { refuseHistory } from "../../../../packages/org-policy/src/history.ts";
 import { turnItemsSinceContextBoundary } from "./contextBoundary.ts";
 import type {
   HandoffHistoryItem,
@@ -290,6 +291,28 @@ function makeForkDeltaSummary(input: {
     ...(itemLines.length === 0 ? ["- No user-visible delta items."] : itemLines),
   ].join("\n");
 }
+
+/** The company's rules can keep the history with the agent that has it. */
+const ensureMayMove = (
+  input: Parameters<typeof refuseHistory>[0] & {
+    readonly toProviderThreadId: ProviderThreadId;
+    readonly fromProviderThreadIds?: ReadonlyArray<ProviderThreadId>;
+  },
+  threadId: ThreadId,
+) => {
+  const refusal = refuseHistory(input);
+  return refusal === undefined
+    ? Effect.void
+    : Effect.fail(
+        new ContextHandoffPrepareError({
+          threadId,
+          targetRunId: RunId.make(input.targetRunId),
+          fromProviderThreadIds: Array.from(input.fromProviderThreadIds ?? []),
+          toProviderThreadId: input.toProviderThreadId,
+          cause: refusal,
+        }),
+      );
+};
 
 const SIDE_CHAT_CONTEXT_MAX_CHARS = 8_000;
 
@@ -589,6 +612,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
         readonly deltaItems: ReadonlyArray<OrchestrationV2TurnItem>;
         readonly createdAt: DateTime.Utc;
       }) {
+        yield* ensureMayMove(input, input.targetThreadId);
         const handoffId = yield* idAllocator.allocate
           .contextHandoff({
             threadId: input.targetThreadId,
@@ -667,6 +691,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
       readonly items: ReadonlyArray<ProviderSwitchHistoryItem>;
       readonly createdAt: DateTime.Utc;
     }) {
+      yield* ensureMayMove(input, input.threadId);
       const handoffId = yield* idAllocator.allocate
         .contextHandoff({
           threadId: input.threadId,
@@ -753,6 +778,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
     const prepareSideChatContext = Effect.fn(
       "orchestrationV2.contextHandoff.prepareSideChatContext",
     )(function* (input: Parameters<ContextHandoffServiceV2Shape["prepareSideChatContext"]>[0]) {
+      yield* ensureMayMove(input, input.threadId);
       const handoffId = yield* idAllocator.allocate
         .contextHandoff({
           threadId: input.threadId,

@@ -24,6 +24,7 @@ const sales: RoleLimits = {
   name: "Sales",
   instructions: "Answer briefly.",
   providers: ["claudeAgent"],
+  models: [],
   tools: [{ server: "crm", allow: ["search"] }],
   maxRuntimeMode: "approval-required",
 };

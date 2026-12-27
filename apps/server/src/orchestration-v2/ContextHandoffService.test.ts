@@ -21,6 +21,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import { setActiveAccount } from "../../../../packages/org-policy/src/limitsFile.ts";
 import * as ServerConfig from "../config.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -568,4 +569,32 @@ it.effect("portable fork history stops at /clear (freshContext) and drops ancest
     );
     assert.deepEqual(texts, ["after clear"]);
   }),
+);
+
+it.effect("keeps history with its agent when a company server gives the rules", () =>
+  Effect.gen(function* () {
+    const service = yield* ContextHandoffService.ContextHandoffServiceV2;
+    const createdAt = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z");
+    const move = (to: string) =>
+      service.prepareProviderHandoff({
+        threadId: ThreadId.make("thread:rules"),
+        targetRunId: RunId.make("run:rules"),
+        transferId: ContextTransferId.make("transfer:rules"),
+        fromProviderThreadIds: [],
+        toProviderThreadId: ProviderThreadId.make("provider-thread:rules"),
+        fromProviderInstanceId: ProviderInstanceId.make("claudeAgent"),
+        toProviderInstanceId: ProviderInstanceId.make(to),
+        coveredRunOrdinals: { from: 1, to: 1 },
+        strategy: "full_thread_summary",
+        items: [],
+        createdAt,
+      });
+    yield* move("opencode");
+    let limits: null | undefined = null;
+    setActiveAccount({ limits: () => limits as null, checkDocument: () => Promise.reject() });
+    yield* Effect.addFinalizer(() => Effect.sync(() => (limits = undefined)));
+    const refused = yield* move("opencode").pipe(Effect.flip);
+    assert.include(String(refused.cause), "start a new conversation");
+    yield* move("claudeAgent");
+  }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );

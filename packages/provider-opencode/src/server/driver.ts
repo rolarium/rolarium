@@ -1,5 +1,7 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { activeRoleLimits } from "../../../org-policy/src/limitsFile.ts";
+import { refuseVersion } from "../../../org-policy/src/openCode.ts";
 import type { ServerProviderModel } from "@t3tools/contracts/server";
 import { settingsSecretLiteral } from "@t3tools/contracts/settingsSecretValue";
 import { OpenCodeSettings } from "../settings.ts";
@@ -305,8 +307,11 @@ export const OpenCodeDriver: ProviderDriver<
       accentColor,
       continuationGroupKey: continuationIdentity.continuationKey,
     });
+    const hasCompanyServer = activeRoleLimits() !== undefined;
     const effectiveConfig = {
       ...config,
+      // A server T3 Code did not start does not have our plugin.
+      ...(hasCompanyServer && { serverUrl: "", customModels: [] }),
       enabled,
       binaryPath: expandHomePath(config.binaryPath, yield* HostProcess.HomeDirectory),
       // The instance registry has already read a referenced password from its secret provider.
@@ -316,6 +321,14 @@ export const OpenCodeDriver: ProviderDriver<
       probeOpenCodeRuntime(effectiveConfig, probeEnv).pipe(
         Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.provideService(OpenCodeRuntime.OpenCodeRuntime, openCodeRuntime),
+        Effect.tap(({ version }) => {
+          const detail = hasCompanyServer ? refuseVersion(version) : undefined;
+          return detail === undefined
+            ? Effect.void
+            : Effect.fail(
+                new OpenCodeRuntime.OpenCodeRuntimeError({ operation: "companyVersion", detail }),
+              );
+        }),
       );
     const runtimeProbe = yield* makeOpenCodeRuntimeProbe(
       probeRuntime(providerProbeEnvironment(processEnv)),
@@ -368,7 +381,7 @@ export const OpenCodeDriver: ProviderDriver<
       ),
     );
     const resolveMaintenance = (options?: { readonly fresh?: boolean }) =>
-      !effectiveConfig.enabled
+      !effectiveConfig.enabled || hasCompanyServer
         ? Effect.succeed(noUpdate)
         : options?.fresh === true
           ? runtimeProbe.refresh.pipe(

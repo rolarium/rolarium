@@ -1,4 +1,5 @@
-export type DocumentDestination = "claudeAgent" | "githubCopilot";
+/** A service of the company's list of models is a destination of its own. */
+export type DocumentDestination = "claudeAgent" | "githubCopilot" | `service:${string}`;
 
 export interface DocumentCheck {
   /** Of the document's bytes, in hexadecimal. The content never leaves this computer. */

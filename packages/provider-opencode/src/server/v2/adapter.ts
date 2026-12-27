@@ -72,6 +72,8 @@ import * as Stream from "effect/Stream";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as OpenCode2Client from "./OpenCode2Client.ts";
+import { documentRefused } from "../../../../org-policy/src/documentGuard.ts";
+import { guardSession, refuseMessage } from "../../../../org-policy/src/openCodeGuard.ts";
 import * as OpenCode2Server from "./OpenCode2Server.ts";
 import * as OpenCodeRuntime from "../OpenCodeRuntime.ts";
 import { readableProviderErrorMessage } from "../providerErrorMessage.ts";
@@ -5241,6 +5243,18 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       state.policy = policy;
     });
 
+    /** Why the company's rules keep a message from this session, or undefined. */
+    const messageRefusal = (
+      { sessionId }: ThreadState,
+      { text, attachments }: ProviderAdapter.ProviderAdapterTurnMessage,
+    ) => {
+      const files = attachments.flatMap((attachment) => {
+        const path = host.resolveAttachmentPath(attachment);
+        return path === null ? [] : [{ path, attachment }];
+      });
+      return Effect.promise(() => refuseMessage(sessionId, text, files));
+    };
+
     const writeTitle = Effect.fnUntraced(function* (state: ThreadState, title: string) {
       const next = title.trim();
       // An empty title asks OpenCode to generate one.
@@ -6517,6 +6531,20 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
                   }),
                 });
               }
+              const refusal =
+                guardSession(sessionId, {
+                  policy: turnInput.runtimePolicy,
+                  model: turnInput.modelSelection.model,
+                  previous: state.model && `${state.model.providerID}/${state.model.id}`,
+                  attachmentsDir: host.paths.attachmentsDir,
+                }) ?? (yield* messageRefusal(state, turnInput.message));
+              if (refusal !== undefined) {
+                yield* begin;
+                return yield* finishTurn(state, {
+                  status: "failed",
+                  failure: makeProviderFailure({ message: refusal, class: "validation_error" }),
+                });
+              }
               yield* refreshDirectory(state).pipe(
                 Effect.timeout(REQUEST_REPLY_TIMEOUT),
                 Effect.ignore({ log: true }),
@@ -6628,6 +6656,14 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           }
           const inboxID = steerPromptId(sessionId, steerInput.message.messageId);
           if (turn.settledInbox.has(inboxID)) return;
+          const refusal = yield* messageRefusal(state, steerInput.message);
+          if (refusal !== undefined) {
+            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+              driver: OPENCODE_PROVIDER,
+              detail: refusal,
+              cause: documentRefused(refusal),
+            });
+          }
           const steer = {
             type: "steer.updated",
             driver,
