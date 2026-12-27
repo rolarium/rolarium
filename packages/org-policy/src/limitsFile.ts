@@ -51,7 +51,7 @@ export class LimitsWriter {
 
   /** Throws when it cannot write; no agent starts then, rather than under the previous limits. */
   write(role: RoleLimits | null, expiresAt = 0): void {
-    if (this.#path === undefined) throw new Error("File dei limiti non aperto");
+    if (this.#path === undefined) throw new Error("Limits file not open");
     this.#sequence += 1;
     const content = JSON.stringify({
       sequence: this.#sequence,

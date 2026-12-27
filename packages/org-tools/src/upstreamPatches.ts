@@ -17,7 +17,7 @@ export interface Change {
 export function parsePatchList(markdown: string): PatchList {
   const release = /^Release di partenza: `(v\d+\.\d+\.\d+)`/m.exec(markdown)?.[1];
   if (!release) {
-    throw new Error("UPSTREAM_PATCHES.md non indica la release stabile di partenza.");
+    throw new Error("UPSTREAM_PATCHES.md does not name the stable release it starts from.");
   }
   const paths = (pattern: RegExp) =>
     new Set(Array.from(markdown.matchAll(pattern), (match) => match[1] ?? ""));
@@ -45,22 +45,22 @@ export function findProblems(
     if (status === "A") {
       added.add(path);
       if (!OWN_PACKAGE.test(path) && !list.added.has(path)) {
-        problems.push(`${path}: file nuovo fuori da packages/org-*, non in elenco`);
+        problems.push(`${path}: new file outside packages/org-*, not listed`);
       }
     } else {
       patched.add(path);
       if (!list.patched.has(path)) {
         problems.push(
-          `${path}: file di T3 Code ${status === "D" ? "eliminato" : "modificato"}, non in elenco`,
+          `${path}: T3 Code file ${status === "D" ? "deleted" : "changed"}, not listed`,
         );
       }
     }
   }
   for (const path of list.patched) {
-    if (!patched.has(path)) problems.push(`${path}: in elenco, ma uguale a T3 Code`);
+    if (!patched.has(path)) problems.push(`${path}: listed, but the same as in T3 Code`);
   }
   for (const path of list.added) {
-    if (!added.has(path)) problems.push(`${path}: in elenco come file nuovo, ma non lo è`);
+    if (!added.has(path)) problems.push(`${path}: listed as a new file, but it is not one`);
   }
   return problems;
 }

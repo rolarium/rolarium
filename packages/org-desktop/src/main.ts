@@ -68,7 +68,7 @@ export function startCompanyAccount(electron: MainElectron) {
         const endpoint = await startDocumentEndpoint(
           async (document) => (await ready)?.checkDocument(document) ?? BLOCKED,
         ).catch((error: unknown) => {
-          console.error("Controllo dei documenti non avviato, restano bloccati:", error);
+          console.error("Document checks did not start, documents stay blocked:", error);
           return undefined;
         });
         if (limits) limits.documents = endpoint?.url;
@@ -139,7 +139,7 @@ function writeLimits(write: () => void): void {
   try {
     write();
   } catch (error) {
-    console.error("Limiti del ruolo non salvati, gli agenti restano fermi:", error);
+    console.error("Role limits not saved, agents stay stopped:", error);
   }
 }
 
@@ -162,11 +162,11 @@ function encryptedFile({ safeStorage }: MainElectron, path: string) {
         NodeFS.rmSync(path, { force: true });
         if (value !== null) {
           console.warn(
-            "Cifratura non disponibile: la sessione di Rolegate dura fino alla chiusura.",
+            "Encryption not available: the Rolegate session lasts until the app closes.",
           );
         }
       } catch (error) {
-        console.error("Sessione di Rolegate non salvata:", error);
+        console.error("Rolegate session not saved:", error);
       }
     },
   };

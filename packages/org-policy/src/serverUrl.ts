@@ -24,9 +24,9 @@ export function configuredServerUrl(
         typeof config === "object" && config !== null && "serverUrl" in config
           ? config.serverUrl
           : undefined;
-      return typeof url === "string" && url ? url : `${file} non valido`;
+      return typeof url === "string" && url ? url : `${file} is not valid`;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") return `${file} non valido`;
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") return `${file} is not valid`;
     }
   }
   return environment.ROLEGATE_SERVER_URL || undefined;
