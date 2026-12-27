@@ -1258,6 +1258,7 @@ export const layer: Layer.Layer<
           readonly error: Error;
           readonly message?: string;
           readonly code?: string;
+          readonly class?: "permission_error";
         }) {
           yield* writeBeforeStart({
             run,
@@ -1275,7 +1276,7 @@ export const layer: Layer.Layer<
               failure: makeProviderFailure({
                 cause: failed.error,
                 message: failed.message ?? startFailureMessage(failed.error),
-                class: "provider_error",
+                class: failed.class ?? "provider_error",
                 code: failed.code,
               }),
             },
@@ -1569,6 +1570,8 @@ export const layer: Layer.Layer<
             title: "Not allowed by the role",
             error,
             message: error.message,
+            // Never retried after a restart: a retry would hold the person's next message.
+            class: "permission_error",
           });
           return;
         }

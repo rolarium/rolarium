@@ -274,6 +274,8 @@ describe.skipIf(!OPENCODE).concurrent("the real OpenCode with the company rules"
     expect(lastResults(received)[0]).toContain("plain text");
     expect(received.every(({ authorized }) => authorized)).toBe(true);
     expect(received.flatMap(({ tools }) => tools)).not.toContain("websearch");
+    // No request without tools: OpenCode would ask for a title of its own.
+    expect(received.filter(({ tools }) => tools.length === 0)).toEqual([]);
   }, 60_000);
 
   it("blocks a document in every tool, also of a subagent", async () => {

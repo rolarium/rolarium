@@ -15,7 +15,7 @@ Release di partenza: `v0.1.18`.
 | `packages/client-runtime/src/state/server.ts`                     | Opzione `limitConfigAtom`                                           | Un solo punto da cui passano tutte le configurazioni    |
 | `apps/server/src/server.ts`                                       | Aggiunge `OrgAccountHttp.layer`                                     | Accesso al server aziendale dal browser                 |
 | `apps/server/src/orchestration-v2/RuntimePolicy.ts`               | `applyRoleLimits` a ogni turno                                      | Provider e autonomia del ruolo                          |
-| `apps/server/src/orchestration-v2/ProviderTurnStartService.ts`    | Gestisce `RuntimePolicyRoleError`                                   | Spiega in chat perché il turno non parte                |
+| `apps/server/src/orchestration-v2/ProviderTurnStartService.ts`    | `RuntimePolicyRoleError` diventa un errore di permesso              | Spiega in chat perché il turno non parte e non riprova  |
 | `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts`      | Ruolo in prompt, hook, allegati, accesso e chiave del processo      | Istruzioni, strumenti, documenti e gateway con Claude   |
 | `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts` | Un test                                                             | Verifica i limiti con Claude                            |
 | `apps/server/src/terminal/Manager.ts`                             | `resolveOrgTerminal` prima di avviare un terminale                  | Nei nostri terminali parte Claude Code, non una shell   |
