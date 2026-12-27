@@ -19,7 +19,10 @@ export async function requestLoginCode(
   serverUrl: URL,
   openExternal: (url: string) => Promise<unknown>,
   signal: AbortSignal,
-  returnTo?: string,
+  {
+    returnTo,
+    askAgain = false,
+  }: { readonly returnTo?: string | undefined; readonly askAgain?: boolean } = {},
 ): Promise<LoopbackCode> {
   const state = NodeCrypto.randomBytes(32).toString("base64url");
   const verifier = NodeCrypto.randomBytes(32).toString("base64url");
@@ -58,6 +61,7 @@ export async function requestLoginCode(
       port: String((server.address() as NodeNet.AddressInfo).port),
       state,
       code_challenge: NodeCrypto.createHash("sha256").update(verifier).digest("base64url"),
+      ...(askAgain && { prompt: "login" }),
     }).toString();
     await openExternal(url.href);
     return { code: await received.promise, verifier };
