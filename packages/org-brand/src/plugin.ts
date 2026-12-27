@@ -1,6 +1,7 @@
 import type { Plugin } from "vite-plus";
 
 import { APP_NAME, rename, renameFile } from "./brand.ts";
+import { versionIcons } from "./versionIcons.ts";
 
 export { APP_NAME, rename };
 
@@ -17,6 +18,9 @@ export function brandPlugin(): Plugin {
       const renamed = active ? renameFile(id, code) : null;
       return renamed === null ? null : { code: renamed, map: null };
     },
-    transformIndexHtml: { order: "pre", handler: (html) => (active ? rename(html) : html) },
+    transformIndexHtml: {
+      order: "pre",
+      handler: (html) => (active ? versionIcons(rename(html)) : html),
+    },
   };
 }
