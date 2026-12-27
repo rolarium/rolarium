@@ -4,6 +4,7 @@ import * as NodePath from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
 import { renameCatalog, renameFile } from "./brand.ts";
+import { versionIcons } from "./versionIcons.ts";
 
 const ROOT = NodePath.resolve(import.meta.dirname, "../../..");
 const inRepo = (path: string) => NodePath.join(ROOT, path);
@@ -39,4 +40,10 @@ describe("renameCatalog", () => {
       expect(JSON.stringify(renamed)).not.toContain("T3 Code");
     }
   });
+});
+
+it("gives every icon in T3 Code's page an address that changes with the drawing", () => {
+  const html = versionIcons(NodeFS.readFileSync(inRepo("apps/web/index.html"), "utf8"));
+  expect(html).toMatch(/href="\/favicon\.ico\?v=[0-9a-f]{8}"/);
+  expect(html).not.toMatch(/\/(?:favicon\.ico|apple-touch-icon\.png)"/);
 });
