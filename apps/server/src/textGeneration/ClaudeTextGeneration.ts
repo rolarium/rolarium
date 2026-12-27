@@ -43,6 +43,11 @@ import {
   readClaudeLaunchArgSettings,
   readClaudeUserSettings,
 } from "../provider/Drivers/ClaudeSkills.ts";
+import {
+  claudeAccessEnvironment,
+  claudeAccessSettings,
+} from "../../../../packages/org-policy/src/claudeAccess.ts";
+import { activeRoleLimits } from "../../../../packages/org-policy/src/limitsFile.ts";
 import { resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 
@@ -271,6 +276,8 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
         : undefined;
     const fastMode =
       fastModeDescriptor?.type === "boolean" ? fastModeDescriptor.currentValue : undefined;
+    const role = activeRoleLimits();
+    const accessEnvironment = { ...claudeEnvironment, ...claudeAccessEnvironment(role) };
     const launchArgSettings = yield* readClaudeLaunchArgSettings({
       settings: claudeSettings,
       // The investigated checkout holds the change under review, not the user's files.
@@ -282,7 +289,7 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
         (cause) => new TextGenerationError({ operation, detail: cause.message, cause }),
       ),
     );
-    const settings = {
+    const ownSettings: Record<string, unknown> = {
       ...(investigate
         ? investigationSettings(
             yield* readClaudeUserSettings(claudeSettings, workingDirectory, claudeEnvironment).pipe(
@@ -297,6 +304,17 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
       ...(fastMode ? { fastMode: true } : {}),
       ...(typeof ultracode === "boolean" ? { ultracode } : {}),
     };
+    const accessSettings = claudeAccessSettings(role);
+    const settings =
+      Object.keys(accessSettings).length === 0
+        ? ownSettings
+        : {
+            ...ownSettings,
+            env: {
+              ...(Predicate.isObject(ownSettings.env) ? ownSettings.env : {}),
+              ...accessSettings,
+            },
+          };
     const settingsJson = yield* encodeJsonForOperation(
       operation,
       settings,
@@ -368,10 +386,10 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
           "--permission-mode",
           "dontAsk",
         ],
-        { env: claudeEnvironment },
+        { env: accessEnvironment },
       );
       const command = ChildProcess.make(spawnCommand.command, spawnCommand.args, {
-        env: claudeEnvironment,
+        env: accessEnvironment,
         cwd: workingDirectory,
         shell: spawnCommand.shell,
         stdin: {

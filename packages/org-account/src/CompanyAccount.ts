@@ -2,6 +2,7 @@
 import type { AccountState } from "@rolegate/client/account";
 
 import { readRoleLimits, type RoleLimits } from "@rolegate/policy";
+import type { ClaudeRelay } from "@rolegate/policy/claude-access";
 import {
   BLOCKED,
   type DocumentAnswer,
@@ -9,10 +10,12 @@ import {
   readAnswer,
 } from "@rolegate/policy/documents";
 
+import type { ForwardToClaude } from "./claudeRelay.ts";
 import { requestLoginCode } from "./loopbackLogin.ts";
 import { isRecord, type VerifiedRoles, verifyRoles } from "./signedRoles.ts";
 
 const ROLES_PATH = "/api/me/signed-roles";
+const GATEWAY_PATH = "/gateway/claude";
 const REQUEST_TIMEOUT_MS = 10_000;
 /** Someone is waiting to send a message, and Copilot lets a slow hook through. */
 const CHECK_TIMEOUT_MS = 3_000;
@@ -31,6 +34,8 @@ export interface AccountHost {
   readonly onChange: (state: AccountState) => void;
   /** Tells the agents what they may do; null while they may not start. */
   readonly onLimits: (limits: RoleLimits | null, expiresAt: number) => void;
+  /** Where Claude Code reaches `forwardToClaude`; undefined when that could not start. */
+  readonly claudeRelay: () => ClaudeRelay | undefined;
   readonly now: () => number;
 }
 
@@ -207,6 +212,22 @@ export class CompanyAccount {
     }
   }
 
+  /** Sends a request of the chat to the company's gateway, as the active role. */
+  readonly forwardToClaude: ForwardToClaude = async (path, { headers, body, signal }) => {
+    const session = this.#session;
+    const role = this.#activeRoleId;
+    if (!session || !role) return null;
+    const sent = new Headers(headers);
+    sent.set("X-Rolegate-Role", role);
+    const init = { method: "POST", headers: sent, body, signal };
+    const response = await this.#request(`${GATEWAY_PATH}${path}`, init, session.token);
+    if (response.status !== 401) return response;
+    // The session has ended. Claude Code would explain a 401 as its own sign-in.
+    await response.body?.cancel();
+    void this.refresh();
+    return null;
+  };
+
   #showOffline(session: Session): void {
     this.#setState(this.#signedIn(session, true));
   }
@@ -237,9 +258,14 @@ export class CompanyAccount {
   }
 
   #sendLimits(): void {
-    const { user, expiresAt } = this.#session?.verified ?? { user: null, expiresAt: 0 };
-    const role = user?.roles.find(({ id }) => id === this.#activeRoleId);
-    this.#host.onLimits(role ? readRoleLimits(role) : null, expiresAt);
+    const verified = this.#session?.verified;
+    const role = verified?.user.roles.find(({ id }) => id === this.#activeRoleId);
+    const limits = role ? readRoleLimits(role) : null;
+    const claude = verified?.ownClaudeLogin ? "own-login" : this.#host.claudeRelay();
+    this.#host.onLimits(
+      limits && { ...limits, ...(claude && { claude }) },
+      verified?.expiresAt ?? 0,
+    );
   }
 
   #setState(state: AccountState): void {

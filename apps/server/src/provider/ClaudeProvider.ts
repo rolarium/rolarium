@@ -64,6 +64,8 @@ import {
   readClaudeSettingsEnv,
   SkillOverrides,
 } from "./Drivers/ClaudeSkills.ts";
+import { claudeAccessEnvironment } from "../../../../packages/org-policy/src/claudeAccess.ts";
+import { activeRoleLimits } from "../../../../packages/org-policy/src/limitsFile.ts";
 import type { ProviderWorkspaceSnapshot } from "@t3tools/provider-core/server/driver";
 import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
 import {
@@ -612,11 +614,14 @@ const probeClaudeCapabilities = (
   });
   return Effect.gen(function* () {
     const claudeEnvironment = yield* makeClaudeEnvironment(claudeSettings, environment);
-    const {
-      authEnv: launchAuthEnv,
-      enabledPlugins,
-      skillOverrides,
-    } = yield* readClaudeLaunchArgProbeSettings(claudeSettings, cwd);
+    const { authEnv, enabledPlugins, skillOverrides } = yield* readClaudeLaunchArgProbeSettings(
+      claudeSettings,
+      cwd,
+    );
+    const launchAuthEnv: Record<string, string> = {
+      ...authEnv,
+      ...claudeAccessEnvironment(activeRoleLimits()),
+    };
     const hasLaunchAuth = Object.keys(launchAuthEnv).length > 0;
     const executablePath = yield* resolveClaudeSdkExecutablePath(
       claudeSettings.binaryPath,

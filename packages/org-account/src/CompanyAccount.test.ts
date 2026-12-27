@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 import { activeRoleLimits } from "@rolegate/policy/file";
 
+import { startClaudeRelay } from "./claudeRelay.ts";
 import { CompanyAccount } from "./CompanyAccount.ts";
 import { EngineAccount, startEngineAccount } from "./EngineAccount.ts";
 
@@ -22,6 +23,7 @@ function sign(payload: unknown, key = privateKey, typ = "rolegate-roles+jwt"): s
   return `${content}.${NodeCrypto.sign(null, Buffer.from(content), key).toString("base64url")}`;
 }
 const HOUR = 3_600_000;
+const RELAY = { url: "http://127.0.0.1:1", key: "relay-key" };
 
 /** Stands in for the company server: one login code, exchanged only with the right verifier. */
 let server: NodeHttp.Server;
@@ -36,6 +38,8 @@ let answerCheck: (response: NodeHttp.ServerResponse) => void;
 
 let stored: string | null;
 let states: Array<AccountState>;
+let claudeAccess: string | undefined;
+let forwarded: Array<unknown>;
 let limits: { readonly role: RoleLimits | null; readonly expiresAt: number } | undefined;
 let now: number;
 let online: boolean;
@@ -49,6 +53,8 @@ beforeEach(async () => {
   checks = [];
   stored = null;
   states = [];
+  claudeAccess = "gateway";
+  forwarded = [];
   limits = undefined;
   now = 1_000_000;
   online = true;
@@ -76,9 +82,19 @@ beforeEach(async () => {
       checks.push([request.headers["x-rolegate-role"], JSON.parse(body)]);
       return answerCheck(response);
     }
+    if (request.url?.startsWith("/gateway/claude/")) {
+      forwarded.push([request.url, request.headers["x-rolegate-role"], body]);
+      return reply(200, { type: "message" });
+    }
     if (request.url !== "/api/me/signed-roles") return reply(404);
     const user = { id: "1", name: "Ada", email: "ada@example.test" };
-    const payload = { server: serverUrl.origin, user, roles, expiresAt: sessions.get(token) };
+    const payload = {
+      server: serverUrl.origin,
+      user,
+      roles,
+      claudeAccess,
+      expiresAt: sessions.get(token),
+    };
     return reply(200, { signed: sign(payload, signer) });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -116,6 +132,7 @@ const start = (
     onLimits: (role, expiresAt) => {
       limits = { role, expiresAt };
     },
+    claudeRelay: () => RELAY,
     now: () => now,
   });
 
@@ -293,6 +310,58 @@ describe("CompanyAccount", () => {
     expect(limits?.role).not.toBeNull();
     await account.signOut();
     expect(limits?.role).toBeNull();
+  });
+
+  it("sends the chat through the gateway as the active role, and only while signed in", async () => {
+    const account = start();
+    const relay = await startClaudeRelay(account.forwardToClaude);
+    const ask = (path = "/v1/messages?beta=true", key = relay.key) =>
+      fetch(`${relay.url}${path}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}` },
+        body: "question",
+      });
+    try {
+      expect((await ask()).status).toBe(403);
+      await account.signIn();
+      expect((await ask()).status).toBe(403);
+      account.setActiveRole("qa");
+      const answer = await ask();
+      expect([answer.status, await answer.json()]).toEqual([200, { type: "message" }]);
+      expect(forwarded).toEqual([["/gateway/claude/v1/messages?beta=true", "qa", "question"]]);
+      expect((await ask("/api/me/signed-roles")).status).toBe(404);
+      expect((await ask("/v1/messages/../../../api/me")).status).toBe(404);
+      expect((await ask(undefined, "wrong")).status).toBe(403);
+
+      // An ended session is not a 401, which Claude Code would explain as its own sign-in.
+      sessions.clear();
+      expect((await ask()).status).toBe(403);
+      await vi.waitFor(() => expect(account.state.status).toBe("signed-out"));
+      expect(forwarded).toHaveLength(1);
+    } finally {
+      relay.close();
+    }
+  });
+
+  it("uses a person's own Claude sign-in only when the server says so", async () => {
+    const config = {
+      schema: 1,
+      name: "QA",
+      agent: { providers: ["claudeAgent"] },
+      tools: [],
+      policy: { maxRuntimeMode: "approval-required" },
+    };
+    roles = [{ ...QA, config }];
+    const account = start();
+    account.setActiveRole("qa");
+    await account.signIn();
+    expect(limits?.role?.claude).toEqual(RELAY);
+    claudeAccess = "own-login";
+    await account.refresh();
+    expect(limits?.role?.claude).toBe("own-login");
+    claudeAccess = undefined;
+    await account.refresh();
+    expect(limits?.role?.claude).toEqual(RELAY);
   });
 
   it("never sends the token to another server", async () => {
