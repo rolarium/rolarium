@@ -26,6 +26,7 @@ const enabled = (value: ServerConfig) =>
 it("offers only what the active role allows", () => {
   const limited = limitConfig(config, role);
   expect(enabled(limited)).toEqual(["claudeAgent"]);
+  expect(limited.providers[1]?.message).toBe("The Sales role does not include this agent.");
   expect(limited.settings.defaultRuntimeMode).toBe("approval-required");
   expect(limited.managedPolicy?.limits?.maxRuntimeMode).toBe("approval-required");
   expect(enabled(limitConfig(config, null))).toEqual([]);

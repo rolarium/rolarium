@@ -12,11 +12,18 @@ import * as Atom from "effect/reactivity/Atom";
  */
 export function limitConfig(config: ServerConfig, role: RoleLimits | null): ServerConfig {
   const allowed = (driver: string) => role !== null && allowsProvider(role, driver);
+  const reason = role ? `The ${role.name} role does not include this agent.` : "No active role.";
   const providers = config.providers.map((provider) =>
     allowed(provider.driver)
       ? withRoleModels(provider, role)
       : // Pickers read "enabled" again from the settings, so it is not enough on its own.
-        ({ ...provider, enabled: false, status: "disabled", availability: "unavailable" } as const),
+        ({
+          ...provider,
+          enabled: false,
+          status: "disabled",
+          availability: "unavailable",
+          message: reason,
+        } as const),
   );
   if (role === null) return { ...config, providers };
   const policy = config.managedPolicy;

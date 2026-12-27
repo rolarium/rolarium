@@ -38,6 +38,8 @@ export default {
     };
 
     await ctx.session.hook("model.request", async (event) => {
+      // T3 Code writes the titles people see. A small model can spend minutes on this one.
+      if (event.kind === "title") throw new Error("T3 Code writes the title.");
       const { providerID, id } = event.model;
       const { refusal, relay } = await ask(event.sessionID, { ask: "model", model: providerID + "/" + id });
       if (refusal || !relay) throw new Error(refusal || FAILED);
