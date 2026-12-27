@@ -7,6 +7,8 @@ const TYPE = "rolegate-roles+jwt";
 export interface VerifiedRoles {
   readonly user: AccountUser;
   readonly expiresAt: number;
+  /** Only when the server says so: otherwise the chat goes through its gateway. */
+  readonly ownClaudeLogin: boolean;
 }
 
 /**
@@ -31,7 +33,7 @@ export function verifyRoles(signed: string, key: string, server: string): Verifi
     if (decode(header).typ !== TYPE || value.server !== server) return null;
     const user = parseUser(value.user, value.roles);
     return user && typeof value.expiresAt === "number"
-      ? { user, expiresAt: value.expiresAt }
+      ? { user, expiresAt: value.expiresAt, ownClaudeLogin: value.claudeAccess === "own-login" }
       : null;
   } catch {
     return null;

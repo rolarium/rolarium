@@ -307,6 +307,10 @@ import {
   backgroundWorkNotification,
 } from "@t3tools/provider-core/server/notification";
 import {
+  claudeAccessEnvironment,
+  claudeAccessSettings,
+} from "../../../../../packages/org-policy/src/claudeAccess.ts";
+import {
   allowsClaudeTool,
   toolRefusal,
 } from "../../../../../packages/org-policy/src/roleLimits.ts";
@@ -3157,6 +3161,7 @@ export function makeClaudeQueryOptions(input: {
           ...compactQuerySettings,
           env: {
             ...compactQuerySettings?.env,
+            ...claudeAccessSettings(input.role),
             ...aliasOverrideEnv,
             // Claude Code ranks this env var above the autoCompactWindow setting.
             ...(autoCompactWindow === undefined
@@ -3179,6 +3184,7 @@ export function makeClaudeQueryOptions(input: {
           ...(input.claudeInChrome === true && browserInstructions
             ? { CLAUDE_CODE_ENABLE_CFC: "1" }
             : {}),
+          ...claudeAccessEnvironment(input.role),
           ...(input.role === undefined ? {} : FILE_MENTIONS_OFF),
         };
   const agentFeedback = input.mcpServers === undefined ? "off" : (input.agentFeedback ?? "off");

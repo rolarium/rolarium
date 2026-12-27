@@ -1,3 +1,5 @@
+import type { ClaudeAccess } from "./claudeAccess.ts";
+
 /** From the least to the most autonomous. The names are T3 Code's. */
 const RUNTIME_MODES = ["approval-required", "auto-accept-edits", "auto", "full-access"] as const;
 export type RoleRuntimeMode = (typeof RUNTIME_MODES)[number];
@@ -11,6 +13,8 @@ export interface RoleLimits {
   readonly providers: ReadonlyArray<string>;
   readonly tools: ReadonlyArray<RoleTools>;
   readonly maxRuntimeMode: RoleRuntimeMode;
+  /** Decided by the company server, not by the role. Without it Claude does not answer. */
+  readonly claude?: ClaudeAccess;
 }
 
 export interface RoleTools {
