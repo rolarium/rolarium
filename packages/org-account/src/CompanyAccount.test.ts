@@ -274,6 +274,19 @@ describe("CompanyAccount", () => {
     expect([stored, sessions.size]).toEqual([null, 0]);
   });
 
+  it("asks who is signing in only after a sign-out", async () => {
+    const prompts: Array<string | null> = [];
+    const account = start((url) => {
+      prompts.push(new URL(url).searchParams.get("prompt"));
+      return fetch(callbackOf(url));
+    });
+    await account.signIn();
+    await account.signOut();
+    await account.signIn();
+    await account.signIn();
+    expect(prompts).toEqual([null, "login", null]);
+  });
+
   it("gives the agents the limits of the active role, as the server signed them", async () => {
     const config = {
       schema: 1,

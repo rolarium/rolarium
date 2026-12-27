@@ -61,6 +61,9 @@ export class CompanyAccount {
   /** Documents allowed a moment ago, for this session, with the time each answer ends. */
   #allowed = new Map<string, number>();
 
+  /** After a sign-out the sign-in service must ask who it is, or it brings the same person back. */
+  #askAgain = false;
+
   constructor(host: AccountHost) {
     this.#host = host;
     this.#session = parseSession(host.load(), host.serverUrl.origin);
@@ -100,7 +103,7 @@ export class CompanyAccount {
         this.#host.serverUrl,
         this.#host.openExternal,
         signal,
-        returnTo,
+        { returnTo, askAgain: this.#askAgain },
       );
       const issued = await this.#request("/auth/desktop/token", {
         method: "POST",
@@ -120,6 +123,7 @@ export class CompanyAccount {
         return false;
       }
       this.#login = null;
+      this.#askAgain = false;
       this.#keep(session);
       return true;
     } catch (error) {
@@ -144,6 +148,7 @@ export class CompanyAccount {
   async signOut(): Promise<void> {
     this.cancelSignIn();
     const token = this.#session?.token;
+    this.#askAgain = true;
     this.#forget();
     if (token) await this.#revoke(token);
   }
