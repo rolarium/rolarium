@@ -73,14 +73,14 @@ it("shows the app only to a signed-in user, with the roles the server assigned",
   });
   await using _screen = await render(<AppRoot router={router as unknown as AppRouter} />);
   const chatPage = page.getByText("chat page");
-  const selector = page.getByRole("button", { name: /Cambia ruolo/ });
+  const selector = page.getByRole("button", { name: /Change role/ });
 
-  await page.getByRole("button", { name: "Accedi con il browser" }).click();
+  await page.getByRole("button", { name: "Sign in with your browser" }).click();
   expect(desktop.signIn).toHaveBeenCalledOnce();
   await expect.element(chatPage).not.toBeInTheDocument();
 
   desktop.change(signedIn());
-  await expect.element(page.getByText("Non hai ancora un ruolo")).toBeVisible();
+  await expect.element(page.getByText("You do not have a role yet")).toBeVisible();
   await expect.element(chatPage).not.toBeInTheDocument();
 
   desktop.change(signedIn("qa"));
@@ -112,7 +112,7 @@ it("shows the app only to a signed-in user, with the roles the server assigned",
   await expect.element(page.getByRole("button", { name: "Pull request" })).not.toBeInTheDocument();
 
   await page.getByRole("button", { name: "Account: Ada" }).click();
-  await page.getByRole("menuitem", { name: "Esci" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   expect(desktop.signOut).toHaveBeenCalledOnce();
   desktop.change({ status: "signed-out" });
   await expect.element(chatPage).not.toBeInTheDocument();
@@ -192,7 +192,7 @@ it("starts on the role's first screen and turns a published button into a draft"
 
   await page.getByRole("button", { name: "Scheda cliente" }).click();
   await page.getByLabelText("Cliente").fill("Acme");
-  await page.getByRole("button", { name: "Apri la bozza in chat" }).click();
+  await page.getByRole("button", { name: "Open the draft in the chat" }).click();
   await expect.element(page.getByText("draft page")).toBeVisible();
   expect(router.state.location.search).toEqual({ prompt: "Scheda su Acme" });
 

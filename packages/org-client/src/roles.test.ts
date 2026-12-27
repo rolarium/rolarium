@@ -68,7 +68,7 @@ describe("roles", () => {
     (config) => {
       const { screens } = assigned(config);
       expect(screens.map((screen) => screen.id)).toEqual(["outdated-app", "chat"]);
-      expect(screens[0].content?.title).toBe("Aggiorna l'app");
+      expect(screens[0].content?.title).toBe("Update the app");
     },
   );
 
@@ -92,7 +92,7 @@ describe("roles", () => {
       arguments: { q: "{{who}}" },
     } as const;
     expect(buildPrompt(run, values)).toBe(
-      'Usa lo strumento "search" del server MCP "crm".\nq: Acme',
+      'Use the tool "search" of the MCP server "crm".\nq: Acme',
     );
   });
 

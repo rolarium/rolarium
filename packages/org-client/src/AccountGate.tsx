@@ -21,8 +21,8 @@ function GateContent({ account }: { readonly account: ClientAccount }) {
     case "signed-out":
       return (
         <>
-          <Heading title="Accedi">
-            Usa il tuo account aziendale.{signsInHere ? "" : " Si aprirà il browser."}
+          <Heading title="Sign in">
+            Use your company account.{signsInHere ? "" : " Your browser will open."}
           </Heading>
           {account.message ? (
             <p role="alert" className="text-sm text-destructive-foreground">
@@ -30,24 +30,24 @@ function GateContent({ account }: { readonly account: ClientAccount }) {
             </p>
           ) : null}
           <GateButton onClick={signIn}>
-            {signsInHere ? "Accedi" : "Accedi con il browser"}
+            {signsInHere ? "Sign in" : "Sign in with your browser"}
           </GateButton>
         </>
       );
     case "signing-in":
       return (
         <>
-          <Heading title={signsInHere ? "Accesso in corso" : "Completa l'accesso nel browser"}>
+          <Heading title={signsInHere ? "Signing in" : "Finish signing in in your browser"}>
             {signsInHere
-              ? "Se lo hai interrotto, ricomincia."
-              : "Quando hai finito, torni qui automaticamente."}
+              ? "If you interrupted it, start again."
+              : "When you are done, you come back here automatically."}
           </Heading>
           <div className="flex gap-3">
             <GateButton onClick={signIn}>
-              {signsInHere ? "Ricomincia" : "Riapri il browser"}
+              {signsInHere ? "Start again" : "Open the browser again"}
             </GateButton>
             <GateButton secondary onClick={cancelSignIn}>
-              Annulla
+              Cancel
             </GateButton>
           </div>
         </>
@@ -55,12 +55,12 @@ function GateContent({ account }: { readonly account: ClientAccount }) {
     case "signed-in":
       return (
         <>
-          <Heading title="Non hai ancora un ruolo">
-            Hai effettuato l'accesso come {account.user.email ?? account.user.name ?? "utente"}.
-            Chiedi a un amministratore di assegnarti un ruolo: l'app si aggiorna da sola.
+          <Heading title="You do not have a role yet">
+            You are signed in as {account.user.email ?? account.user.name ?? "user"}. Ask an
+            administrator to assign you a role: the app updates by itself.
           </Heading>
           <GateButton secondary onClick={signOut}>
-            Esci
+            Sign out
           </GateButton>
         </>
       );
@@ -107,7 +107,7 @@ export function AccountMenu({
 }: {
   readonly account: Extract<AccountState, { status: "signed-in" }>;
 }) {
-  const name = user.name ?? user.email ?? "Utente";
+  const name = user.name ?? user.email ?? "User";
   return (
     <Menu.Root>
       <Menu.Trigger
@@ -126,7 +126,7 @@ export function AccountMenu({
               ) : null}
               {offline ? (
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Ruoli non aggiornati: sono quelli dell'ultimo collegamento.
+                  Roles may be out of date: these are from the last connection.
                 </p>
               ) : null}
             </div>
@@ -134,7 +134,7 @@ export function AccountMenu({
               onClick={signOut}
               className="cursor-default rounded-md px-2 py-1.5 outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
             >
-              Esci
+              Sign out
             </Menu.Item>
           </Menu.Popup>
         </Menu.Positioner>

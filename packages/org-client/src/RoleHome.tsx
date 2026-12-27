@@ -33,7 +33,7 @@ export function RoleHome() {
           <BlocksScreen key={`${role.id}/${screen.id}`} role={role} {...screen.content} />
         ) : (
           <p className="text-sm text-muted-foreground">
-            Questo ruolo non ha pagine qui. Usa le schermate a sinistra.
+            This role has no pages here. Use the screens on the left.
           </p>
         )}
       </div>
@@ -139,7 +139,7 @@ function ButtonForm({
         onClick={onBack}
       >
         <ArrowLeftIcon aria-hidden className="size-4" />
-        Indietro
+        Back
       </button>
       <header>
         <h1 className="text-2xl font-semibold">{button.label}</h1>
@@ -167,7 +167,7 @@ function ButtonForm({
       })}
       {excess > 0 ? (
         <p role="alert" className="text-sm text-destructive-foreground">
-          Il testo è troppo lungo: togli almeno {excess} caratteri.
+          The text is too long: remove at least {excess} characters.
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
@@ -176,9 +176,9 @@ function ButtonForm({
           disabled={incomplete || excess > 0}
           className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
         >
-          Apri la bozza in chat
+          Open the draft in the chat
         </button>
-        <p className="text-sm text-muted-foreground">Potrai rivederla prima di inviarla.</p>
+        <p className="text-sm text-muted-foreground">You can review it before sending it.</p>
       </div>
     </form>
   );

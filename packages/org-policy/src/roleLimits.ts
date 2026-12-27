@@ -95,7 +95,7 @@ export const allowsCopilotTool = (role: RoleLimits, toolName: string): boolean =
   !toolName.includes("-") || allowsCall(role, toolName, "-");
 
 export const toolRefusal = (role: RoleLimits, toolName: string): string =>
-  `Il ruolo ${role.name} non permette lo strumento ${toolName}. Non cercare un'altra strada per usarlo: dillo all'utente.`;
+  `The ${role.name} role does not allow the tool ${toolName}. Do not look for another way to use it: tell the user.`;
 
 /** Added to the system prompt. */
 export const roleInstructions = (role: RoleLimits | undefined): string =>

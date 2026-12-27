@@ -77,7 +77,7 @@ export class EngineAccount {
         state: {
           status: "signed-out",
           message:
-            "Apri questa pagina dal computer su cui è avviato T3 Code, con l'indirizzo localhost, e accedi da lì.",
+            "Open this page on the computer where T3 Code is running, at its localhost address, and sign in from there.",
         },
       };
     }

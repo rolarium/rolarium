@@ -3,8 +3,8 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
 
-const DONE_PAGE = `<!doctype html><html lang="it"><meta charset="utf-8"><title>Accesso completato</title>
-<body style="font-family:system-ui;padding:3rem"><h1>Accesso completato</h1><p>Puoi chiudere questa pagina e tornare all'app.</p></body></html>`;
+const DONE_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Signed in</title>
+<body style="font-family:system-ui;padding:3rem"><h1>Signed in</h1><p>You can close this page and go back to the app.</p></body></html>`;
 
 export interface LoopbackCode {
   readonly code: string;
