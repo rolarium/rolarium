@@ -1,4 +1,4 @@
-import { OrgShell } from "@rolegate/client";
+import { OrgShell } from "@rolarium/client";
 import { RouterProvider } from "@tanstack/react-router";
 import { isElectron } from "./env";
 import { startDesktopUpdateLaunchNotice } from "./components/sidebar/updateEverythingRun";

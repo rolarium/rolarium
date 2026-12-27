@@ -1,4 +1,4 @@
-import { readRoleLimits, type RoleLimits } from "@rolegate/policy";
+import { readRoleLimits, type RoleLimits } from "@rolarium/policy";
 
 import type {
   AssignedRole,

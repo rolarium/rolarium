@@ -1,6 +1,6 @@
 import * as NodeCrypto from "node:crypto";
 
-import type { AccountUser } from "@rolegate/client/account";
+import type { AccountUser } from "@rolarium/client/account";
 
 const TYPE = "rolegate-roles+jwt";
 

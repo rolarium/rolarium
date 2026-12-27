@@ -1,4 +1,4 @@
-import type { AccountBridge, AccountState } from "@rolegate/client/account";
+import type { AccountBridge, AccountState } from "@rolarium/client/account";
 
 import * as Channels from "./channels.ts";
 

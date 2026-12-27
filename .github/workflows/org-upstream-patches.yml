@@ -1,4 +1,4 @@
-name: Rolegate upstream patches
+name: Rolarium upstream patches
 
 on:
   pull_request:

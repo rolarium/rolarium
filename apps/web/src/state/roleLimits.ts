@@ -1,6 +1,6 @@
-import { getActiveLimits, onActiveLimitsChange } from "@rolegate/client";
-import { allowsProvider, type RoleLimits } from "@rolegate/policy";
-import { modelSlug } from "@rolegate/policy/opencode";
+import { getActiveLimits, onActiveLimitsChange } from "@rolarium/client";
+import { allowsProvider, type RoleLimits } from "@rolarium/policy";
+import { modelSlug } from "@rolarium/policy/opencode";
 import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
 import { isRuntimeModeAbove } from "@t3tools/contracts/providerPolicy";
 import type { ServerConfig, ServerProvider } from "@t3tools/contracts/server";

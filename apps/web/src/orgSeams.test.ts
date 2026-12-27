@@ -1,4 +1,4 @@
-import { draftHref, MAX_PROMPT_LENGTH, DEMO_ROLES } from "@rolegate/client";
+import { draftHref, MAX_PROMPT_LENGTH, DEMO_ROLES } from "@rolarium/client";
 import { parseNewThreadLink } from "@t3tools/client-runtime/prompt-links";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { describe, expect, it } from "vite-plus/test";

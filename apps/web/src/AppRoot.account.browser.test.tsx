@@ -1,5 +1,5 @@
-import type { AccountBridge, AccountState } from "@rolegate/client/account";
-import { RoleHome } from "@rolegate/client";
+import type { AccountBridge, AccountState } from "@rolarium/client/account";
+import { RoleHome } from "@rolarium/client";
 import {
   createMemoryHistory,
   createRootRoute,

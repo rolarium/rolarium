@@ -24,7 +24,7 @@ Release di partenza: `v0.1.18`.
 | `apps/web/src/components/ui/standalone-page.tsx`                  | "Rolarium" accanto al segno                                         | Il nome era diviso tra logo e testo                         |
 | `apps/web/src/AppRoot.tsx`                                        | `OrgShell` avvolge `RouterProvider`                                 | Monta il selettore di ruolo attorno all'app                 |
 | `apps/web/src/index.css`                                          | Una riga `@source`                                                  | Genera gli stili usati dal nostro pacchetto                 |
-| `apps/web/package.json`                                           | Dipendenze `@rolegate/*`                                            | Collega il pacchetto                                        |
+| `apps/web/package.json`                                           | Dipendenze `@rolarium/*`                                            | Collega il pacchetto                                        |
 | `apps/desktop/src/main.ts`                                        | Import e chiamata di `startCompanyAccount`                          | Accesso al server aziendale                                 |
 | `apps/desktop/src/preload.ts`                                     | Import e chiamata di `exposeCompanyAccount`                         | Passa alla finestra utente e ruoli, mai il token            |
 | `apps/web/src/state/server.ts`                                    | Passa `roleLimitsAtom` alle configurazioni                          | Mostra solo ciò che il ruolo permette                       |
@@ -52,7 +52,7 @@ Release di partenza: `v0.1.18`.
 | `packages/provider-opencode/src/server/v2/adapter.ts`             | `guardSession` e `refuseMessage` a ogni messaggio                   | Ruolo, servizio e documenti con OpenCode                    |
 | `packages/provider-opencode/src/server/v2/textGeneration.ts`      | `writingModel`, `refuseWriting` e `guardSession`                    | Titoli e testi brevi con un modello del ruolo               |
 | `apps/desktop/src/backend/DesktopBackendConfiguration.ts`         | Due variabili inoltrate a WSL                                       | I limiti valgono anche lì                                   |
-| `scripts/lib/third-party-licenses.ts`                             | Prefisso `@rolegate/`                                               | Non tratta il nostro codice come libreria di terzi          |
+| `scripts/lib/third-party-licenses.ts`                             | Prefisso `@rolarium/`                                               | Non tratta il nostro codice come libreria di terzi          |
 | `pnpm-lock.yaml`                                                  | Generato                                                            | Da rigenerare con `pnpm install`, non correggere a mano     |
 | `apps/web/src/routeTree.gen.ts`                                   | Generato                                                            | Si aggiorna avviando il web                                 |
 
@@ -87,7 +87,7 @@ Quando allinei il fork a una nuova release, uniscila con merge e aggiorna qui la
 Una release può aggiungere workflow, che su GitHub nascono attivi. Subito dopo il merge, elenca quelli attivi: deve restare solo `org-upstream-patches.yml`.
 
 ```bash
-gh workflow list -R rolegate/client
+gh workflow list -R rolarium/rolarium
 ```
 
-Disabilita gli altri con `gh workflow disable <id> -R rolegate/client`.
+Disabilita gli altri con `gh workflow disable <id> -R rolarium/rolarium`.
