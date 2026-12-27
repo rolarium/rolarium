@@ -16,6 +16,7 @@ import {
   ShieldIcon,
   SquareIcon,
   TableIcon,
+  TerminalIcon,
   UsersIcon,
 } from "lucide-react";
 import {
@@ -30,7 +31,7 @@ import {
 import { recheckPairing, useAccount } from "./account";
 import { AccountGate, AccountMenu } from "./AccountGate";
 import { activateRole, selectRole, useActiveRole, useAssignedRoles } from "./activeRole";
-import { activeScreenId, type Role, ROLE_HOME_PATH } from "./roles";
+import { activeScreenId, CLAUDE_CODE_PATH, type Role, ROLE_HOME_PATH } from "./roles";
 
 const ICONS: Readonly<Record<string, LucideIcon>> = {
   briefcase: BriefcaseIcon,
@@ -45,11 +46,15 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   search: SearchIcon,
   shield: ShieldIcon,
   table: TableIcon,
+  terminal: TerminalIcon,
 };
 
 // Pages shown before sign-in, to guests, or without the app shell.
 const PAGES_WITHOUT_RAIL =
   /^\/(pair|welcome|guest|connect|connect-agent|approve-agent|threads)(\/|$)/;
+
+/** Our screens, which cover T3 Code's own. */
+const OWN_PATHS = new Set([ROLE_HOME_PATH, CLAUDE_CODE_PATH]);
 
 // `contain: layout` makes T3 Code's fixed elements (sidebar, title bar controls) position against
 // this box instead of the window, so the rail needs no change in T3 Code's own components.
@@ -113,8 +118,8 @@ function RoleShell({
       />
       {showRail ? <RoleRail router={router} pathname={pathname} role={role} /> : null}
       <div
-        // RoleHome turns itself visible again: what it covers must also leave the tab order.
-        className={`relative h-dvh min-w-0 flex-1 ${pathname === ROLE_HOME_PATH ? "invisible" : ""}`}
+        // Our screens turn themselves visible again: what it covers must also leave the tab order.
+        className={`relative h-dvh min-w-0 flex-1 ${OWN_PATHS.has(pathname) ? "invisible" : ""}`}
         data-testid="org-content"
         style={showRail ? CONTENT_STYLE : undefined}
       >

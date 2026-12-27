@@ -94,6 +94,7 @@ import { increment, terminalSessionsTotal } from "../observability/Metrics.ts";
 import { expandHomeVariable } from "@t3tools/provider-core/server/pathExpansion";
 import * as ProcessRunner from "../processRunner.ts";
 import * as WindowsProcessTable from "../process/windowsProcessTable.ts";
+import { resolveOrgTerminal } from "../orgClaudeTerminal.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as NativeTelemetryClient from "../resourceTelemetry/NativeTelemetryClient.ts";
 import { terminalOutputStream } from "./OutputProtocol.ts";
@@ -3702,7 +3703,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
                 }
               }
             }
-            const spawnResult = yield* trySpawn(shellCandidates, terminalEnv, session);
+            const org = yield* resolveOrgTerminal(session, shellCandidates, terminalEnv);
+            const spawnResult = yield* trySpawn(org.shells, org.env, session);
             ptyProcess = spawnResult.process;
             startedShell = spawnResult.shellLabel;
 

@@ -18,6 +18,8 @@ Release di partenza: `v0.1.18`.
 | `apps/server/src/orchestration-v2/ProviderTurnStartService.ts`    | Gestisce `RuntimePolicyRoleError`                     | Spiega in chat perché il turno non parte                |
 | `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts`      | Ruolo in prompt, hook, allegati e chiave del processo | Istruzioni, strumenti e documenti con Claude            |
 | `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts` | Un test                                               | Verifica i limiti con Claude                            |
+| `apps/server/src/terminal/Manager.ts`                             | `resolveOrgTerminal` prima di avviare un terminale    | Nei nostri terminali parte Claude Code, non una shell   |
+| `apps/server/src/terminal/Manager.test.ts`                        | Un test                                               | Verifica che non parta mai una shell                    |
 | `apps/server/src/mcp/resolveAgentTools.ts`                        | Filtra i server MCP                                   | Solo i server del ruolo                                 |
 | `apps/server/src/textGeneration/TextGeneration.ts`                | Filtra provider, immagini e guide                     | Titoli e testi brevi solo con provider ammessi          |
 | `packages/provider-core/src/server/failure.ts`                    | Un caso, `DocumentRefusedError`                       | Spiega in chat perché un allegato è bloccato            |
@@ -33,6 +35,9 @@ Release di partenza: `v0.1.18`.
 File nuovi nelle cartelle di T3 Code:
 
 - `apps/web/src/routes/_chat.org.tsx`: pagina `/org`.
+- `apps/web/src/routes/_chat.claude-code.tsx`: pagina `/claude-code`.
+- `apps/web/src/components/OrgClaudeTerminal.tsx`: schermata con il Claude Code originale.
+- `apps/server/src/orgClaudeTerminal.ts`: decide che cosa avvia un terminale.
 - `apps/web/src/orgSeams.test.ts`: verifica gli agganci dopo ogni allineamento.
 - `apps/web/src/AppRoot.browser.test.tsx`: verifica il cambio di ruolo nel browser.
 - `apps/web/src/AppRoot.account.browser.test.tsx`: verifica accesso e ruoli assegnati.

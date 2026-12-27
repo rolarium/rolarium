@@ -26,6 +26,7 @@ import { Route as ChatPullRequestsRouteImport } from './routes/_chat.pull-reques
 import { Route as ChatOrgRouteImport } from './routes/_chat.org'
 import { Route as ChatNewRouteImport } from './routes/_chat.new'
 import { Route as ChatIssuesRouteImport } from './routes/_chat.issues'
+import { Route as ChatClaudeCodeRouteImport } from './routes/_chat.claude-code'
 import { Route as ThreadsEnvironmentIdThreadIdRouteImport } from './routes/threads.$environmentId.$threadId'
 import { Route as ChatSettingsWorktreesRouteImport } from './routes/_chat.settings.worktrees'
 import { Route as ChatSettingsVoiceRouteImport } from './routes/_chat.settings.voice'
@@ -141,6 +142,11 @@ const ChatNewRoute = ChatNewRouteImport.update({
 const ChatIssuesRoute = ChatIssuesRouteImport.update({
   id: '/issues',
   path: '/issues',
+  getParentRoute: () => ChatRoute,
+} as any)
+const ChatClaudeCodeRoute = ChatClaudeCodeRouteImport.update({
+  id: '/claude-code',
+  path: '/claude-code',
   getParentRoute: () => ChatRoute,
 } as any)
 const ThreadsEnvironmentIdThreadIdRoute =
@@ -322,6 +328,7 @@ export interface FileRoutesByFullPath {
   '/pair': typeof PairRoute
   '/welcome': typeof WelcomeRoute
   '/wrapped': typeof WrappedRoute
+  '/claude-code': typeof ChatClaudeCodeRoute
   '/issues': typeof ChatIssuesRoute
   '/new': typeof ChatNewRoute
   '/org': typeof ChatOrgRoute
@@ -371,6 +378,7 @@ export interface FileRoutesByTo {
   '/pair': typeof PairRoute
   '/welcome': typeof WelcomeRoute
   '/wrapped': typeof WrappedRoute
+  '/claude-code': typeof ChatClaudeCodeRoute
   '/issues': typeof ChatIssuesRoute
   '/new': typeof ChatNewRoute
   '/org': typeof ChatOrgRoute
@@ -423,6 +431,7 @@ export interface FileRoutesById {
   '/pair': typeof PairRoute
   '/welcome': typeof WelcomeRoute
   '/wrapped': typeof WrappedRoute
+  '/_chat/claude-code': typeof ChatClaudeCodeRoute
   '/_chat/issues': typeof ChatIssuesRoute
   '/_chat/new': typeof ChatNewRoute
   '/_chat/org': typeof ChatOrgRoute
@@ -476,6 +485,7 @@ export interface FileRouteTypes {
     | '/pair'
     | '/welcome'
     | '/wrapped'
+    | '/claude-code'
     | '/issues'
     | '/new'
     | '/org'
@@ -525,6 +535,7 @@ export interface FileRouteTypes {
     | '/pair'
     | '/welcome'
     | '/wrapped'
+    | '/claude-code'
     | '/issues'
     | '/new'
     | '/org'
@@ -576,6 +587,7 @@ export interface FileRouteTypes {
     | '/pair'
     | '/welcome'
     | '/wrapped'
+    | '/_chat/claude-code'
     | '/_chat/issues'
     | '/_chat/new'
     | '/_chat/org'
@@ -751,6 +763,13 @@ declare module '@tanstack/react-router' {
       path: '/issues'
       fullPath: '/issues'
       preLoaderRoute: typeof ChatIssuesRouteImport
+      parentRoute: typeof ChatRoute
+    }
+    '/_chat/claude-code': {
+      id: '/_chat/claude-code'
+      path: '/claude-code'
+      fullPath: '/claude-code'
+      preLoaderRoute: typeof ChatClaudeCodeRouteImport
       parentRoute: typeof ChatRoute
     }
     '/threads/$environmentId/$threadId': {
@@ -1047,6 +1066,7 @@ const ChatSettingsRouteWithChildren = ChatSettingsRoute._addFileChildren(
 )
 
 interface ChatRouteChildren {
+  ChatClaudeCodeRoute: typeof ChatClaudeCodeRoute
   ChatIssuesRoute: typeof ChatIssuesRoute
   ChatNewRoute: typeof ChatNewRoute
   ChatOrgRoute: typeof ChatOrgRoute
@@ -1061,6 +1081,7 @@ interface ChatRouteChildren {
 }
 
 const ChatRouteChildren: ChatRouteChildren = {
+  ChatClaudeCodeRoute: ChatClaudeCodeRoute,
   ChatIssuesRoute: ChatIssuesRoute,
   ChatNewRoute: ChatNewRoute,
   ChatOrgRoute: ChatOrgRoute,

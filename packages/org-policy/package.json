@@ -19,6 +19,10 @@
       "types": "./src/documentEndpoint.ts",
       "import": "./src/documentEndpoint.ts"
     },
+    "./claude-terminal": {
+      "types": "./src/claudeTerminalThread.ts",
+      "import": "./src/claudeTerminalThread.ts"
+    },
     "./server-url": {
       "types": "./src/serverUrl.ts",
       "import": "./src/serverUrl.ts"

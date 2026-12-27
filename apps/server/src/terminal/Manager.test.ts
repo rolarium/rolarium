@@ -58,6 +58,8 @@ import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
+import { CLAUDE_TERMINAL_THREAD } from "../../../../packages/org-policy/src/claudeTerminalThread.ts";
+import { setActiveAccount } from "../../../../packages/org-policy/src/limitsFile.ts";
 import * as TerminalManager from "./Manager.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -3361,5 +3363,19 @@ it.layer(
         expect(caughtUp.history).toBe("");
         expect(caughtUp.sequence).toBe(missed.sequence);
       }),
+  );
+
+  it.effect("runs only Claude Code, never a shell, in our own terminals", () =>
+    Effect.gen(function* () {
+      const { manager, ptyAdapter } = yield* createManager();
+      setActiveAccount({
+        limits: () => null,
+        checkDocument: () => Promise.reject(new Error("Not asked")),
+      });
+      const threadId = CLAUDE_TERMINAL_THREAD;
+      const { status } = yield* manager.open(openInput({ threadId }));
+      assert.equal(status, "error");
+      assert.equal(ptyAdapter.spawnInputs.length, 0);
+    }),
   );
 });
