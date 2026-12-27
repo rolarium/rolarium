@@ -5,9 +5,12 @@ import type * as NodeNet from "node:net";
 
 import type { AccountState } from "@rolegate/client/account";
 import type { RoleLimits } from "@rolegate/policy";
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+
+import { activeRoleLimits } from "@rolegate/policy/file";
 
 import { CompanyAccount } from "./CompanyAccount.ts";
+import { EngineAccount, startEngineAccount } from "./EngineAccount.ts";
 
 const QA = { id: "qa", name: "QA", version: 1, config: { schema: 1, name: "QA" } };
 const { privateKey, publicKey } = NodeCrypto.generateKeyPairSync("ed25519");
@@ -112,6 +115,7 @@ const start = (
 const signedIn = (offline = false) => ({
   status: "signed-in",
   offline,
+  activeRoleId: null as string | null,
   user: { name: "Ada", email: "ada@example.test", roles },
 });
 
@@ -267,6 +271,7 @@ describe("CompanyAccount", () => {
       role: { id: "sales", maxRuntimeMode: "approval-required" },
       expiresAt: now + 12 * HOUR,
     });
+    expect(account.state).toMatchObject({ activeRoleId: "sales" });
     publish("auto");
     await account.refresh();
     expect(limits?.role?.maxRuntimeMode).toBe("auto");
@@ -275,6 +280,7 @@ describe("CompanyAccount", () => {
     for (const id of ["qa", "governance", null]) {
       account.setActiveRole(id);
       expect(limits?.role).toBeNull();
+      expect(account.state).toMatchObject({ activeRoleId: id === "qa" ? "qa" : null });
     }
     account.setActiveRole("sales");
     expect(limits?.role).not.toBeNull();
@@ -303,5 +309,55 @@ describe("CompanyAccount", () => {
       stored = damaged;
       expect(start().state.status).toBe("signed-out");
     }
+  });
+});
+
+describe("EngineAccount", () => {
+  it("signs a local page in and limits the agents of this process", async () => {
+    // The engine reads the real clock: a session that ends far from today.
+    now = Date.UTC(2100, 0);
+    const config = {
+      schema: 1,
+      name: "Sales",
+      agent: { providers: ["claudeAgent"] },
+      tools: [],
+      policy: { maxRuntimeMode: "approval-required" },
+    };
+    roles = [{ id: "sales", name: "Sales", version: 1, config }];
+    const account = new EngineAccount(serverUrl);
+    expect(activeRoleLimits()).toBeNull();
+
+    const page = "http://localhost:5733";
+    const answer = await account.run({ action: "sign-in" }, page);
+    expect(answer?.state.status).toBe("signing-in");
+    const returned = await fetch(callbackOf(answer!.url!), { redirect: "manual" });
+    expect([returned.status, returned.headers.get("location")]).toEqual([303, `${page}/`]);
+    await vi.waitFor(() => expect(account.read().state.status).toBe("signed-in"));
+    expect(activeRoleLimits()).toBeNull();
+    expect(JSON.stringify(account.read())).not.toContain([...sessions.keys()][0]);
+
+    const chosen = await account.run({ action: "set-role", role: "sales" }, page);
+    expect(chosen?.state).toMatchObject({ activeRoleId: "sales" });
+    expect(activeRoleLimits()).toMatchObject({ id: "sales" });
+    await account.run({ action: "sign-out" }, page);
+    expect([activeRoleLimits(), sessions.size]).toEqual([null, 0]);
+  });
+
+  it("refuses a login the browser could not bring back here, and unknown requests", async () => {
+    const account = new EngineAccount(serverUrl);
+    for (const origin of [undefined, "null", "https://mac.example.ts.net"]) {
+      const answer = await account.run({ action: "sign-in" }, origin);
+      expect(answer).toEqual({ state: { status: "signed-out", message: expect.any(String) } });
+    }
+    for (const request of [null, "sign-out", { action: "other" }, { action: "set-role" }]) {
+      expect(await account.run(request, "http://localhost")).toBeNull();
+    }
+  });
+
+  it("stays out of the way without a company server or under the desktop app", () => {
+    const url = "https://rolegate.example";
+    expect(startEngineAccount({})).toBeNull();
+    expect(startEngineAccount({ ROLEGATE_SERVER_URL: url, ROLEGATE_LIMITS_KEY: "k" })).toBeNull();
+    expect(() => startEngineAccount({ ROLEGATE_SERVER_URL: "http://rolegate.example" })).toThrow();
   });
 });

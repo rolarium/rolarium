@@ -1,7 +1,7 @@
 import type { RoleLimits } from "@rolegate/policy";
 import { useMemo, useSyncExternalStore } from "react";
 
-import { setActiveRole, useAccount } from "./account";
+import { type ClientAccount, setActiveRole, useAccount } from "./account";
 import { DEMO_ROLES, resolveActiveRole, type Role, toRole } from "./roles";
 
 const STORAGE_KEY = "rolegate:active-role";
@@ -29,6 +29,7 @@ export function selectRole(id: string) {
     // Storage can be blocked; the choice still lasts until the page closes.
   }
   for (const listener of listeners) listener();
+  setActiveRole(id);
 }
 
 function subscribe(listener: () => void) {
@@ -39,8 +40,11 @@ function subscribe(listener: () => void) {
 }
 
 /** Tells what is outside React which role is active. */
-export function activateRole(role: Role | undefined) {
-  setActiveRole(role?.id ?? null);
+export function activateRole(role: Role | undefined, account: ClientAccount) {
+  // Nobody chose yet, or an admin took the chosen role away.
+  if (role && account.status === "signed-in" && account.activeRoleId !== role.id) {
+    setActiveRole(role.id);
+  }
   if (role?.limits === limits) return;
   limits = role?.limits;
   for (const listener of limitsListeners) listener();
@@ -66,5 +70,9 @@ export function useAssignedRoles(): readonly Role[] {
 }
 
 export function useActiveRole(): Role | undefined {
-  return resolveActiveRole(useAssignedRoles(), useSyncExternalStore(subscribe, readSelectedId));
+  const account = useAccount();
+  const remembered = useSyncExternalStore(subscribe, readSelectedId);
+  // Another window or page can have changed it.
+  const shared = account.status === "signed-in" ? account.activeRoleId : null;
+  return resolveActiveRole(useAssignedRoles(), shared ?? remembered);
 }

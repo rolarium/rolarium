@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/global-console -- Runs in Electron's main process, outside T3 Code's Effect runtime.
+// oxlint-disable effecttsgo/global-console -- Runs outside T3 Code's Effect runtime.
 import type { AccountState } from "@rolegate/client/account";
 
 import { readRoleLimits, type RoleLimits } from "@rolegate/policy";
@@ -49,7 +49,7 @@ export class CompanyAccount {
     this.#host = host;
     this.#session = parseSession(host.load(), host.serverUrl.origin);
     if (this.#session && this.#session.verified.expiresAt > host.now()) {
-      this.#state = { status: "signed-in", user: this.#session.verified.user, offline: false };
+      this.#state = this.#signedIn(this.#session);
     } else {
       this.#session = null;
     }
@@ -63,10 +63,16 @@ export class CompanyAccount {
   setActiveRole(id: string | null): void {
     this.#activeRoleId = id;
     this.#sendLimits();
+    if (this.#session && this.#state.status === "signed-in") {
+      this.#setState(this.#signedIn(this.#session, this.#state.offline));
+    }
   }
 
-  /** Resolves to true once signed in. A new attempt replaces the one in progress. */
-  async signIn(): Promise<boolean> {
+  /**
+   * Resolves to true once signed in. A new attempt replaces the one in progress. The browser ends
+   * on `returnTo`, or on a page that says to go back to the app.
+   */
+  async signIn(returnTo?: string): Promise<boolean> {
     this.#login?.abort();
     const login = new AbortController();
     this.#login = login;
@@ -78,6 +84,7 @@ export class CompanyAccount {
         this.#host.serverUrl,
         this.#host.openExternal,
         signal,
+        returnTo,
       );
       const issued = await this.#request("/auth/desktop/token", {
         method: "POST",
@@ -154,7 +161,13 @@ export class CompanyAccount {
   }
 
   #showOffline(session: Session): void {
-    this.#setState({ status: "signed-in", user: session.verified.user, offline: true });
+    this.#setState(this.#signedIn(session, true));
+  }
+
+  #signedIn({ verified: { user } }: Session, offline = false): AccountState {
+    const active = user.roles.some(({ id }) => id === this.#activeRoleId);
+    const activeRoleId = active ? this.#activeRoleId : null;
+    return { status: "signed-in", user, offline, activeRoleId };
   }
 
   #keep(session: Session): void {
@@ -164,7 +177,7 @@ export class CompanyAccount {
     }
     this.#session = session;
     this.#sendLimits();
-    this.#setState({ status: "signed-in", user: session.verified.user, offline: false });
+    this.#setState(this.#signedIn(session));
   }
 
   #forget(message?: string): void {

@@ -98,6 +98,8 @@ describe("limits file", () => {
   it("follows the active role while the server runs", () => {
     const read = createLimitsReader(environment);
     expect(read()).toBeUndefined();
+    // Nothing starts before someone signs in, here or in the desktop app.
+    expect(createLimitsReader({ ROLEGATE_SERVER_URL: "https://rolegate.example" })()).toBeNull();
     const writer = new LimitsWriter(environment);
     expect(read()).toBeNull();
     writer.open(path);

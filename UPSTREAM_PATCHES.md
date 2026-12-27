@@ -13,6 +13,7 @@ Release di partenza: `v0.1.18`.
 | `apps/desktop/src/preload.ts`                                     | Import e chiamata di `exposeCompanyAccount`              | Passa alla finestra utente e ruoli, mai il token        |
 | `apps/web/src/state/server.ts`                                    | Passa `roleLimitsAtom` alle configurazioni               | Mostra solo ciò che il ruolo permette                   |
 | `packages/client-runtime/src/state/server.ts`                     | Opzione `limitConfigAtom`                                | Un solo punto da cui passano tutte le configurazioni    |
+| `apps/server/src/server.ts`                                       | Aggiunge `OrgAccountHttp.layer`                          | Accesso al server aziendale dal browser                 |
 | `apps/server/src/orchestration-v2/RuntimePolicy.ts`               | `applyRoleLimits` a ogni turno                           | Provider e autonomia del ruolo                          |
 | `apps/server/src/orchestration-v2/ProviderTurnStartService.ts`    | Gestisce `RuntimePolicyRoleError`                        | Spiega in chat perché il turno non parte                |
 | `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts`      | Ruolo in prompt, hook `PreToolUse` e chiave del processo | Istruzioni e strumenti del ruolo con Claude             |
@@ -36,6 +37,7 @@ File nuovi nelle cartelle di T3 Code:
 - `apps/web/src/AppRoot.account.browser.test.tsx`: verifica accesso e ruoli assegnati.
 - `apps/web/src/state/roleLimits.ts`: applica alla UI i limiti del ruolo attivo.
 - `apps/web/src/state/roleLimits.test.ts`: verifica che la UI non offra altro.
+- `apps/server/src/orgAccountHttp.ts`: rotta `/api/rolegate/account`, protetta dalla sessione di T3 Code.
 - `apps/server/src/orgRoleLimits.test.ts`: verifica gli agganci dei limiti nel server.
 - `.github/workflows/org-upstream-patches.yml`: esegue il controllo qui sotto.
 - `UPSTREAM_PATCHES.md`: questo elenco.
