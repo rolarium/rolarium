@@ -1,6 +1,7 @@
 import "vite-plus/test/config";
 import * as NodeOS from "node:os";
 
+import { brandPlugin } from "../../packages/org-brand/src/plugin.ts";
 import type { DesktopBridge } from "@t3tools/contracts/ipc";
 import { defaultInclude, defineConfig } from "vite-plus";
 import { Rolldown } from "vite-plus/pack";
@@ -21,8 +22,8 @@ const shouldLaunchElectronAfterPack = process.env.T3CODE_DESKTOP_DEV === "1";
 const devElectronCommand =
   // oxlint-disable-next-line t3code/no-global-process-runtime -- Build config has no Effect runtime.
   NodeOS.platform() === "win32"
-    ? "node scripts/dev-electron.mjs"
-    : "exec node scripts/dev-electron.mjs";
+    ? "node --import ../../packages/org-brand/src/register.ts scripts/dev-electron.mjs"
+    : "exec node --import ../../packages/org-brand/src/register.ts scripts/dev-electron.mjs";
 const clerkPublishableKey = repoEnv.T3CODE_CLERK_PUBLISHABLE_KEY?.trim();
 const clerkJwtTemplate = repoEnv.T3CODE_CLERK_JWT_TEMPLATE?.trim();
 const relayUrl = repoEnv.T3CODE_RELAY_URL?.trim();
@@ -95,7 +96,7 @@ export default defineConfig({
         cache: false,
       },
       "dev:electron": {
-        command: "node scripts/dev-electron.mjs",
+        command: "node --import ../../packages/org-brand/src/register.ts scripts/dev-electron.mjs",
         dependsOn: ["t3#build"],
         cache: false,
       },
@@ -132,7 +133,7 @@ export default defineConfig({
       },
       outputOptions: { codeSplitting: false },
       entry: ["src/main.ts"],
-      plugins: [rawAssets],
+      plugins: [brandPlugin(), rawAssets],
       clean: true,
       deps: {
         alwaysBundle: (id) => !id.startsWith("node:") && !isMainProcessExternal(id),
@@ -145,6 +146,7 @@ export default defineConfig({
       format: "cjs",
       outDir: "dist-electron",
       dts: false,
+      plugins: [brandPlugin()],
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
       define: publicConfigDefine,
@@ -168,6 +170,7 @@ export default defineConfig({
       format: "cjs",
       outDir: "dist-electron",
       dts: false,
+      plugins: [brandPlugin()],
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
       entry: ["src/boot.ts", "src/compileCache.ts", "src/serverCompileCache.ts"],
@@ -180,6 +183,7 @@ export default defineConfig({
       format: "cjs",
       outDir: "dist-electron",
       dts: false,
+      plugins: [brandPlugin()],
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
       define: publicConfigDefine,
@@ -196,7 +200,7 @@ export default defineConfig({
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
       entry: ["src/preview-pick-preload.ts"],
-      plugins: [pageWorldFunction()],
+      plugins: [brandPlugin(), pageWorldFunction()],
       deps: {
         alwaysBundle: (id) => id === "@t3tools/shared/keybindingMatching",
       },
@@ -205,6 +209,7 @@ export default defineConfig({
       format: "cjs",
       outDir: "dist-electron",
       dts: false,
+      plugins: [brandPlugin()],
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
       entry: ["src/preview-pip-preload.ts"],
@@ -214,6 +219,7 @@ export default defineConfig({
       format: "cjs",
       outDir: "dist-electron",
       dts: false,
+      plugins: [brandPlugin()],
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
       entry: ["src/mac-permission-preload.ts"],

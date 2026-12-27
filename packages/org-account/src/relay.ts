@@ -138,7 +138,7 @@ async function relay(
   const body = new Uint8Array(Buffer.concat(chunks));
   const answer = await forward(gateway, path, { headers, body, signal: stopped.signal });
   if (!answer) {
-    refuse(response, 403, "permission_error", "Sign in to Rolegate and choose a role.");
+    refuse(response, 403, "permission_error", "Sign in to Rolarium and choose a role.");
     return;
   }
   const answerHeaders: Record<string, string> = {};

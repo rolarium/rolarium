@@ -34,6 +34,10 @@ export function parseChanges(output: string): ReadonlyArray<Change> {
   return changes;
 }
 
+/** Whether a list names a path, on its own or with a folder that ends in "/". */
+const names = (list: ReadonlySet<string>, path: string) =>
+  list.has(path) || Array.from(list).some((entry) => entry.endsWith("/") && path.startsWith(entry));
+
 export function findProblems(
   list: PatchList,
   changes: ReadonlyArray<Change>,
@@ -49,7 +53,7 @@ export function findProblems(
       }
     } else {
       patched.add(path);
-      if (!list.patched.has(path)) {
+      if (!names(list.patched, path)) {
         problems.push(
           `${path}: T3 Code file ${status === "D" ? "deleted" : "changed"}, not listed`,
         );
@@ -57,7 +61,10 @@ export function findProblems(
     }
   }
   for (const path of list.patched) {
-    if (!patched.has(path)) problems.push(`${path}: listed, but the same as in T3 Code`);
+    const used = path.endsWith("/")
+      ? Array.from(patched).some((file) => file.startsWith(path))
+      : patched.has(path);
+    if (!used) problems.push(`${path}: listed, but the same as in T3 Code`);
   }
   for (const path of list.added) {
     if (!added.has(path)) problems.push(`${path}: listed as a new file, but it is not one`);

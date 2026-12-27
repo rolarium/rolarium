@@ -10,9 +10,29 @@ export function AccountGate({ account }: { readonly account: ClientAccount }) {
   return (
     <main className="flex h-dvh w-full flex-col items-center justify-center bg-background px-6 text-foreground [-webkit-app-region:drag]">
       <div className="flex w-full max-w-sm flex-col items-start gap-4 [-webkit-app-region:no-drag]">
+        <img src="/icon-192x192.png" alt="Rolarium" className="size-12" />
         <GateContent account={account} />
+        <Credit />
       </div>
     </main>
+  );
+}
+
+/** T3 Code asks forks to state plainly that they are unofficial. */
+function Credit() {
+  return (
+    <p className="mt-6 border-t border-border pt-4 text-xs text-muted-foreground">
+      Rolarium is an unofficial project based on the{" "}
+      <a
+        href="https://github.com/pingdotgg/t3code"
+        target="_blank"
+        rel="noreferrer"
+        className="underline underline-offset-2"
+      >
+        T3 Code
+      </a>{" "}
+      source code. It is not affiliated with, endorsed by or maintained by T3 Tools, Inc.
+    </p>
   );
 }
 

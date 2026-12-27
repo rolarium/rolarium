@@ -8,5 +8,5 @@ export function readServerUrl(value: string | undefined): URL | null {
     return url;
   }
   // Falling back to the demo roles would hide the mistake.
-  throw new Error(`The Rolegate server address must start with https://: ${value}`);
+  throw new Error(`The Rolarium server address must start with https://: ${value}`);
 }

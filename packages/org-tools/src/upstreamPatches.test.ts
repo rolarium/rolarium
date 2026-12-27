@@ -33,6 +33,12 @@ describe("upstream patches", () => {
     expect(check("A\0apps/web/src/routes/org.tsx\0")).toHaveLength(1);
   });
 
+  it("lets a folder cover its files, while at least one differs", () => {
+    const folder = parsePatchList("Release di partenza: `v1.2.3`\n| `assets/` | Icone |\n");
+    expect(findProblems(folder, parseChanges("M\0assets/a.png\0D\0assets/b/c.svg\0"))).toEqual([]);
+    expect(findProblems(folder, parseChanges("M\0assetsx.png\0"))).toHaveLength(2);
+  });
+
   it("needs a stable release", () => {
     expect(() => parsePatchList("Release di partenza: `v1.2.3-nightly.1`")).toThrow();
   });

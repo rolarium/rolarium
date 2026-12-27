@@ -37,10 +37,14 @@ const isWrittenSinceStart = ([path, event]: [string, NodeFS.WatchEventType]) => 
 const start = () => {
   startedAt = Date.now();
   restartPending = false;
-  child = NodeChildProcess.spawn(process.execPath, [entry, ...process.argv.slice(2)], {
-    cwd: serverDir,
-    stdio: "inherit",
-  });
+  child = NodeChildProcess.spawn(
+    process.execPath,
+    ["--import", "../../packages/org-brand/src/register.ts", entry, ...process.argv.slice(2)],
+    {
+      cwd: serverDir,
+      stdio: "inherit",
+    },
+  );
   child.on("error", (error) => console.error(error));
   child.on("exit", (code, signal) => {
     child = undefined;

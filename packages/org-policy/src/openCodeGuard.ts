@@ -109,7 +109,7 @@ async function answer(question: Question): Promise<Answer> {
         return { refusal: `This conversation cannot use the model ${question.model}.` };
       }
       const relay = activeRoleLimits()?.openCode?.relay;
-      return relay ? { relay } : { refusal: "Sign in to Rolegate and choose a role." };
+      return relay ? { relay } : { refusal: "Sign in to Rolarium and choose a role." };
     }
     case "files":
       return { refusal: await refuseToolInput(context, question.files) };
@@ -255,7 +255,7 @@ export async function openCodeEnvironment(
       plugins: [plugin],
       providers: {
         [OPENCODE_PROVIDER]: {
-          name: "Rolegate",
+          name: "Rolarium",
           package: "@opencode/ai/providers/openai-compatible",
           settings: { baseURL: NOWHERE, apiKey: "none" },
           models: Object.fromEntries(models.map(({ id, name }) => [id, { name }])),

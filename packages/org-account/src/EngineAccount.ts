@@ -82,7 +82,7 @@ export class EngineAccount {
         state: {
           status: "signed-out",
           message:
-            "Open this page on the computer where T3 Code is running, at its localhost address, and sign in from there.",
+            "Open this page on the computer where Rolarium is running, at its localhost address, and sign in from there.",
         },
       };
     }
