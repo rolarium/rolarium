@@ -1,4 +1,4 @@
-import type { RoleLimits } from "@rolegate/policy";
+import type { RoleLimits } from "@rolarium/policy";
 import { useMemo, useSyncExternalStore } from "react";
 
 import { type ClientAccount, setActiveRole, useAccount } from "./account";

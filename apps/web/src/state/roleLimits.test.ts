@@ -1,4 +1,4 @@
-import type { RoleLimits } from "@rolegate/policy";
+import type { RoleLimits } from "@rolarium/policy";
 import type { ServerConfig } from "@t3tools/contracts/server";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { expect, it } from "vite-plus/test";

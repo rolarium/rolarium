@@ -2,12 +2,12 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-import { CompanyAccount, readServerUrl, startRelays } from "@rolegate/account";
-import type { AccountState } from "@rolegate/client/account";
-import { BLOCKED } from "@rolegate/policy/documents";
-import { startDocumentEndpoint } from "@rolegate/policy/endpoint";
-import { LimitsWriter } from "@rolegate/policy/file";
-import { configuredServerUrl } from "@rolegate/policy/server-url";
+import { CompanyAccount, readServerUrl, startRelays } from "@rolarium/account";
+import type { AccountState } from "@rolarium/client/account";
+import { BLOCKED } from "@rolarium/policy/documents";
+import { startDocumentEndpoint } from "@rolarium/policy/endpoint";
+import { LimitsWriter } from "@rolarium/policy/file";
+import { configuredServerUrl } from "@rolarium/policy/server-url";
 
 import * as Channels from "./channels.ts";
 

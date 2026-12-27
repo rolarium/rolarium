@@ -3,11 +3,11 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
 
-import type { AccountState } from "@rolegate/client/account";
-import type { RoleLimits } from "@rolegate/policy";
+import type { AccountState } from "@rolarium/client/account";
+import type { RoleLimits } from "@rolarium/policy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { activeRoleLimits } from "@rolegate/policy/file";
+import { activeRoleLimits } from "@rolarium/policy/file";
 
 import { CompanyAccount } from "./CompanyAccount.ts";
 import { EngineAccount, startEngineAccount } from "./EngineAccount.ts";

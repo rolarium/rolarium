@@ -1,14 +1,14 @@
 // oxlint-disable effecttsgo/global-console -- Runs outside T3 Code's Effect runtime.
-import type { AccountState } from "@rolegate/client/account";
+import type { AccountState } from "@rolarium/client/account";
 
-import { readRoleLimits, type RoleLimits } from "@rolegate/policy";
-import type { Relay } from "@rolegate/policy/claude-access";
+import { readRoleLimits, type RoleLimits } from "@rolarium/policy";
+import type { Relay } from "@rolarium/policy/claude-access";
 import {
   BLOCKED,
   type DocumentAnswer,
   type DocumentCheck,
   readAnswer,
-} from "@rolegate/policy/documents";
+} from "@rolarium/policy/documents";
 
 import { requestLoginCode } from "./loopbackLogin.ts";
 import type { Forward, Gateway } from "./relay.ts";

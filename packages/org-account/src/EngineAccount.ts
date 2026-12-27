@@ -1,8 +1,8 @@
 // oxlint-disable effecttsgo/global-date, effecttsgo/global-timers, effecttsgo/global-fetch -- Plain TypeScript inside T3 Code's server, which calls it from a single route.
-import type { AccountAnswer, AccountRequest } from "@rolegate/client/account";
-import { isDesktopLimited, setActiveAccount } from "@rolegate/policy/file";
-import { configuredServerUrl } from "@rolegate/policy/server-url";
-import type { RoleLimits } from "@rolegate/policy";
+import type { AccountAnswer, AccountRequest } from "@rolarium/client/account";
+import { isDesktopLimited, setActiveAccount } from "@rolarium/policy/file";
+import { configuredServerUrl } from "@rolarium/policy/server-url";
+import type { RoleLimits } from "@rolarium/policy";
 
 import { CompanyAccount } from "./CompanyAccount.ts";
 import { startRelays } from "./relay.ts";

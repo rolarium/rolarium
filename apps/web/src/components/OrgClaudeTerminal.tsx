@@ -1,5 +1,5 @@
 // oxlint-disable t3code/no-untranslated-copy -- The screens we add are in English only.
-import { CLAUDE_TERMINAL_THREAD } from "@rolegate/policy/claude-terminal";
+import { CLAUDE_TERMINAL_THREAD } from "@rolarium/policy/claude-terminal";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";

@@ -1446,10 +1446,10 @@ importers:
       '@pierre/words':
         specifier: file:deps/pierre-words-0.2.2-t3.9-95a24f16.tgz
         version: file:apps/web/deps/pierre-words-0.2.2-t3.9-95a24f16.tgz(@pierre/highlights@0.5.1)(react@19.3.0)
-      '@rolegate/client':
+      '@rolarium/client':
         specifier: workspace:*
         version: link:../../packages/org-client
-      '@rolegate/policy':
+      '@rolarium/policy':
         specifier: workspace:*
         version: link:../../packages/org-policy
       '@t3tools/client-runtime':
@@ -2106,10 +2106,10 @@ importers:
 
   packages/org-account:
     dependencies:
-      '@rolegate/client':
+      '@rolarium/client':
         specifier: workspace:*
         version: link:../org-client
-      '@rolegate/policy':
+      '@rolarium/policy':
         specifier: workspace:*
         version: link:../org-policy
     devDependencies:
@@ -2138,7 +2138,7 @@ importers:
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@rolegate/policy':
+      '@rolarium/policy':
         specifier: workspace:*
         version: link:../org-policy
       '@tanstack/react-router':
@@ -2160,13 +2160,13 @@ importers:
 
   packages/org-desktop:
     dependencies:
-      '@rolegate/account':
+      '@rolarium/account':
         specifier: workspace:*
         version: link:../org-account
-      '@rolegate/client':
+      '@rolarium/client':
         specifier: workspace:*
         version: link:../org-client
-      '@rolegate/policy':
+      '@rolarium/policy':
         specifier: workspace:*
         version: link:../org-policy
     devDependencies:

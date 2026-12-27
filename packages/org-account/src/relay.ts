@@ -6,8 +6,8 @@ import * as NodeStream from "node:stream";
 import * as NodeStreamPromises from "node:stream/promises";
 import type * as NodeStreamWeb from "node:stream/web";
 
-import type { Relay } from "@rolegate/policy/claude-access";
-import { MODEL_KEY_HEADER } from "@rolegate/policy/opencode";
+import type { Relay } from "@rolarium/policy/claude-access";
+import { MODEL_KEY_HEADER } from "@rolarium/policy/opencode";
 
 /** What the company's gateway accepts. */
 const MAX_BODY = 32 * 1024 * 1024;

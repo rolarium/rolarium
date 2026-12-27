@@ -1,5 +1,5 @@
 {
-  "name": "@rolegate/account",
+  "name": "@rolarium/account",
   "private": true,
   "type": "module",
   "exports": {
@@ -13,8 +13,8 @@
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
-    "@rolegate/client": "workspace:*",
-    "@rolegate/policy": "workspace:*"
+    "@rolarium/client": "workspace:*",
+    "@rolarium/policy": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "catalog:",

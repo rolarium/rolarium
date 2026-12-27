@@ -130,7 +130,7 @@ const NOTICE_TEXT_EXTENSIONS = new Set([
   ".txt",
   ".unlicense",
 ]);
-const FIRST_PARTY_PACKAGE_PREFIXES = ["@t3tools/", "@rolegate/"];
+const FIRST_PARTY_PACKAGE_PREFIXES = ["@t3tools/", "@rolarium/"];
 
 function isNoticeTextFile(fileName: string): boolean {
   return (
