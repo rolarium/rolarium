@@ -678,12 +678,15 @@ describe("CopilotAdapter", () => {
             maxRuntimeMode: "full-access" as const,
           });
           const { copilot, thread } = yield* open({ runtimeMode: "full-access" });
-          const decide = (toolName: string) =>
+          const decide = (toolName: string, toolArgs?: unknown) =>
             Effect.promise(async () => {
               const { hooks } = copilot.session.options;
-              const output = await hooks?.handlers?.onPreToolUse?.({ toolName } as never, {
-                sessionId: "session",
-              });
+              const output = await hooks?.handlers?.onPreToolUse?.(
+                { toolName, toolArgs } as never,
+                {
+                  sessionId: "session",
+                },
+              );
               return output?.permissionDecision;
             });
           yield* thread.turn("Hello", {
@@ -695,6 +698,8 @@ describe("CopilotAdapter", () => {
           assert.isUndefined(yield* decide("crm-search"));
           assert.equal(yield* decide("crm-delete"), "deny");
           assert.equal(yield* decide("personal-read"), "deny");
+          // Without a company account that can answer, no file reaches the agent.
+          assert.equal(yield* decide("view", { path: import.meta.filename }), "deny");
 
           yield* thread.turn("Again", { runtimePolicy: { role: role("Be brief.", "all") } });
           assert.lengthOf(copilot.sessions, 2);

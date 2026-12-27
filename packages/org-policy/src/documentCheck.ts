@@ -1,9 +1,11 @@
+export type DocumentDestination = "claudeAgent" | "githubCopilot";
+
 export interface DocumentCheck {
   /** Of the document's bytes, in hexadecimal. The content never leaves this computer. */
   readonly sha256: string;
-  readonly destination: "claudeAgent" | "githubCopilot";
-  /** The classification written in the document, if any. */
-  readonly level?: string;
+  readonly destination: DocumentDestination;
+  /** `project` for the files of the folder the agent works on, such as source code. */
+  readonly kind: "document" | "project";
   /** Shown to whoever must approve. */
   readonly name?: string;
 }
@@ -17,7 +19,9 @@ export interface DocumentAnswer {
 export const BLOCKED: DocumentAnswer = { decision: "block", answered: false };
 
 /** Anything but a decision this version knows blocks. */
-export function readAnswer({ decision }: Readonly<Record<string, unknown>>): DocumentAnswer {
+export function readAnswer(value: unknown): DocumentAnswer {
+  const decision =
+    typeof value === "object" && value !== null && "decision" in value ? value.decision : undefined;
   if (decision !== "allow" && decision !== "approval" && decision !== "block") return BLOCKED;
   return { decision, answered: true };
 }

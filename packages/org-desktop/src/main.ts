@@ -4,7 +4,10 @@ import * as NodePath from "node:path";
 
 import { CompanyAccount, readServerUrl } from "@rolegate/account";
 import type { AccountState } from "@rolegate/client/account";
+import { BLOCKED } from "@rolegate/policy/documents";
+import { startDocumentEndpoint } from "@rolegate/policy/endpoint";
 import { LimitsWriter } from "@rolegate/policy/file";
+import { configuredServerUrl } from "@rolegate/policy/server-url";
 
 import * as Channels from "./channels.ts";
 
@@ -54,14 +57,21 @@ interface MainElectron {
 }
 
 /** Call once, before the app is ready. Throws when the configured server address is not valid. */
-export function startCompanyAccount(electron: MainElectron, configuredUrl: string | undefined) {
+export function startCompanyAccount(electron: MainElectron) {
   const { app, BrowserWindow, ipcMain, net, shell } = electron;
-  const serverUrl = readServerUrl(configuredUrl);
+  const serverUrl = readServerUrl(configuredServerUrl());
   // Before the agents' server starts: without limits to read, it runs no agent.
   const limits = serverUrl ? new LimitsWriter() : null;
-  const ready = serverUrl
-    ? app.whenReady().then(() => {
+  const ready: Promise<CompanyAccount | null> = serverUrl
+    ? app.whenReady().then(async () => {
         const folder = app.getPath("userData");
+        const endpoint = await startDocumentEndpoint(
+          async (document) => (await ready)?.checkDocument(document) ?? BLOCKED,
+        ).catch((error: unknown) => {
+          console.error("Controllo dei documenti non avviato, restano bloccati:", error);
+          return undefined;
+        });
+        if (limits) limits.documents = endpoint?.url;
         writeLimits(() => limits?.open(NodePath.join(folder, "rolegate-limits")));
         return new CompanyAccount({
           serverUrl,

@@ -8,5 +8,5 @@ export function readServerUrl(value: string | undefined): URL | null {
     return url;
   }
   // Falling back to the demo roles would hide the mistake.
-  throw new Error("ROLEGATE_SERVER_URL deve essere un indirizzo https://");
+  throw new Error(`L'indirizzo del server Rolegate deve iniziare con https://: ${value}`);
 }

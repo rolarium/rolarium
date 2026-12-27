@@ -320,7 +320,11 @@ describe("CompanyAccount", () => {
 });
 
 describe("checkDocument", () => {
-  const document = { sha256: "a".repeat(64), destination: "claudeAgent" } as const;
+  const document = {
+    sha256: "a".repeat(64),
+    destination: "claudeAgent",
+    kind: "document",
+  } as const;
   const blocked = { decision: "block", answered: false };
   const json = (body: string, status = 200) => {
     answerCheck = (response) => response.writeHead(status).end(body);
@@ -330,11 +334,29 @@ describe("checkDocument", () => {
     const account = start();
     await account.signIn();
     account.setActiveRole("qa");
-    for (const decision of ["allow", "approval", "block"]) {
+    for (const decision of ["block", "approval", "allow"]) {
       json(JSON.stringify({ decision, level: null, reason: "rule", policyVersion: 1 }));
       expect(await account.checkDocument(document)).toEqual({ decision, answered: true });
     }
     expect(checks[0]).toEqual(["qa", document]);
+  });
+
+  it("asks again only a minute after an allowed answer, or for another role", async () => {
+    roles = [QA, { ...QA, id: "sales" }];
+    const account = start();
+    await account.signIn();
+    account.setActiveRole("qa");
+    json('{"decision":"allow"}');
+    await account.checkDocument(document);
+    await account.checkDocument({ ...document, name: "x" });
+    expect(checks).toHaveLength(1);
+    account.setActiveRole("sales");
+    await account.checkDocument(document);
+    now += 60_000;
+    json('{"decision":"block"}');
+    expect((await account.checkDocument(document)).decision).toBe("block");
+    await account.checkDocument(document);
+    expect(checks).toHaveLength(4);
   });
 
   it("blocks when there is no valid decision", async () => {

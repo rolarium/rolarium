@@ -2,8 +2,13 @@
 import type { AccountState } from "@rolegate/client/account";
 
 import { readRoleLimits, type RoleLimits } from "@rolegate/policy";
+import {
+  BLOCKED,
+  type DocumentAnswer,
+  type DocumentCheck,
+  readAnswer,
+} from "@rolegate/policy/documents";
 
-import { BLOCKED, type DocumentAnswer, type DocumentCheck, readAnswer } from "./documentCheck.ts";
 import { requestLoginCode } from "./loopbackLogin.ts";
 import { isRecord, type VerifiedRoles, verifyRoles } from "./signedRoles.ts";
 
@@ -11,6 +16,8 @@ const ROLES_PATH = "/api/me/signed-roles";
 const REQUEST_TIMEOUT_MS = 10_000;
 /** Someone is waiting to send a message, and Copilot lets a slow hook through. */
 const CHECK_TIMEOUT_MS = 3_000;
+/** Agents read the same files again and again. A new rule reaches them within this time. */
+const ALLOWED_FOR_MS = 60_000;
 /** As long as the server keeps a login open. */
 const LOGIN_TIMEOUT_MS = 10 * 60_000;
 
@@ -47,6 +54,8 @@ export class CompanyAccount {
   #login: AbortController | null = null;
   #state: AccountState = { status: "signed-out" };
   #activeRoleId: string | null = null;
+  /** Documents allowed a moment ago, for this session, with the time each answer ends. */
+  #allowed = new Map<string, number>();
 
   constructor(host: AccountHost) {
     this.#host = host;
@@ -171,6 +180,11 @@ export class CompanyAccount {
     const session = this.#session;
     const role = this.#activeRoleId;
     if (!session || !role) return BLOCKED;
+    const now = this.#host.now();
+    for (const [key, until] of this.#allowed) if (until <= now) this.#allowed.delete(key);
+    const { sha256, destination, kind } = check;
+    const key = [role, destination, kind, sha256].join(" ");
+    if (this.#allowed.has(key)) return { decision: "allow", answered: true };
     try {
       const response = await this.#request(
         "/api/documents/check",
@@ -182,7 +196,11 @@ export class CompanyAccount {
         },
         session.token,
       );
-      return readAnswer(await readJson(response));
+      const answer = readAnswer(await readJson(response));
+      // The user signed out while the server was answering.
+      if (this.#session?.token !== session.token) return BLOCKED;
+      if (answer.decision === "allow") this.#allowed.set(key, now + ALLOWED_FOR_MS);
+      return answer;
     } catch (error) {
       console.error("Controllo del documento non riuscito:", error);
       return BLOCKED;
@@ -204,6 +222,7 @@ export class CompanyAccount {
       const { server, token, rolesKey, signed } = session;
       this.#host.save(JSON.stringify({ server, token, rolesKey, signed } satisfies StoredSession));
     }
+    if (session.token !== this.#session?.token) this.#allowed.clear();
     this.#session = session;
     this.#sendLimits();
     this.#setState(this.#signedIn(session));
@@ -211,6 +230,7 @@ export class CompanyAccount {
 
   #forget(message?: string): void {
     this.#session = null;
+    this.#allowed.clear();
     this.#sendLimits();
     this.#host.save(null);
     this.#setState({ status: "signed-out", ...(message && { message }) });

@@ -1887,6 +1887,19 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
       assert.isFalse(yield* decide("mcp__crm__search"));
       assert.isTrue(yield* decide("mcp__crm__delete"));
       assert.isTrue(yield* decide("mcp__personal__read"));
+      // Without a company account that can answer, no file reaches the agent.
+      const hooks = opened?.hooks;
+      const file = { tool_name: "Read", tool_input: { file_path: import.meta.filename } };
+      const read = { hook_event_name: "PreToolUse", ...file } as never;
+      const answer = yield* Effect.promise(async () =>
+        hooks?.PreToolUse?.[0]?.hooks[0]?.(read, undefined, {
+          signal: new AbortController().signal,
+        }),
+      );
+      assert.include(JSON.stringify(answer), '"permissionDecision":"deny"');
+      assert.equal(hooks?.PreToolUse?.[0]?.onFailure, "block");
+      assert.equal(hooks?.PostToolUse?.[0]?.onFailure, "block");
+      assert.include(JSON.stringify(opened?.settings), '"CLAUDE_CODE_DISABLE_FILE_MENTIONS":"1"');
       yield* h.finishTurn();
 
       // The tools change in the running process; the instructions need a new one.

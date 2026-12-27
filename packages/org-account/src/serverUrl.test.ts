@@ -12,6 +12,6 @@ it("accepts HTTPS, or HTTP on this computer, and refuses the rest", () => {
     "file:///x",
     "x",
   ]) {
-    expect(() => readServerUrl(url)).toThrow("ROLEGATE_SERVER_URL");
+    expect(() => readServerUrl(url)).toThrow("https://");
   }
 });

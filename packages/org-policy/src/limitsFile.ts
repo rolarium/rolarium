@@ -2,11 +2,13 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 
+import { BLOCKED, type DocumentAnswer, type DocumentCheck } from "./documentCheck.ts";
+import { askDocumentEndpoint } from "./documentEndpoint.ts";
 import type { RoleLimits } from "./roleLimits.ts";
+import { configuredServerUrl } from "./serverUrl.ts";
 
 const FILE_VARIABLE = "ROLEGATE_LIMITS_FILE";
 const KEY_VARIABLE = "ROLEGATE_LIMITS_KEY";
-const SERVER_VARIABLE = "ROLEGATE_SERVER_URL";
 
 interface Content {
   /** Grows at every write: an older file, put back, is refused. */
@@ -14,6 +16,8 @@ interface Content {
   readonly expiresAt: number;
   /** Null while no agent may start. */
   readonly role: RoleLimits | null;
+  /** Where to ask about documents. Signed with the rest, so an agent cannot answer in its place. */
+  readonly documents?: string | undefined;
 }
 
 /**
@@ -25,6 +29,8 @@ export class LimitsWriter {
   readonly #privateKey: NodeCrypto.KeyObject;
   #path: string | undefined;
   #sequence = 0;
+  /** Set it before `open`: without it, every document is blocked. */
+  documents: string | undefined;
 
   /** From here on, a server started with `environment` runs no agent until `open` and `write`. */
   constructor(environment: NodeJS.ProcessEnv = process.env) {
@@ -47,7 +53,12 @@ export class LimitsWriter {
   write(role: RoleLimits | null, expiresAt = 0): void {
     if (this.#path === undefined) throw new Error("File dei limiti non aperto");
     this.#sequence += 1;
-    const content = JSON.stringify({ sequence: this.#sequence, expiresAt, role } satisfies Content);
+    const content = JSON.stringify({
+      sequence: this.#sequence,
+      expiresAt,
+      role,
+      documents: this.documents,
+    } satisfies Content);
     const signature = NodeCrypto.sign(null, Buffer.from(content), this.#privateKey);
     // Renaming replaces the file in one step, so a reader never finds half of it.
     const temporary = `${this.#path}.new`;
@@ -68,12 +79,20 @@ export class LimitsWriter {
  * file that is missing, changed, expired or replaced with an older one gives null.
  */
 export function createLimitsReader(environment: NodeJS.ProcessEnv = process.env) {
-  let lastSequence = 0;
+  const read = createReader(environment);
   return (): RoleLimits | null | undefined => {
+    const content = read();
+    return content && content.role;
+  };
+}
+
+function createReader(environment: NodeJS.ProcessEnv) {
+  let lastSequence = 0;
+  return (): Content | null | undefined => {
     const path = environment[FILE_VARIABLE];
     const key = environment[KEY_VARIABLE];
     // With a company server but no desktop app, nothing starts until an account takes over.
-    if (!path && !key) return environment[SERVER_VARIABLE] ? null : undefined;
+    if (!path && !key) return configuredServerUrl(environment) ? null : undefined;
     if (!path || !key) return null;
     try {
       const [signature = "", content = ""] = NodeFS.readFileSync(toLocalPath(path), "utf8").split(
@@ -86,10 +105,10 @@ export function createLimitsReader(environment: NodeJS.ProcessEnv = process.env)
       });
       const signed = Buffer.from(signature, "base64url");
       if (!NodeCrypto.verify(null, Buffer.from(content), publicKey, signed)) return null;
-      const { sequence, expiresAt, role } = JSON.parse(content) as Content;
-      if (sequence < lastSequence) return null;
-      lastSequence = sequence;
-      return expiresAt > Date.now() ? role : null;
+      const parsed = JSON.parse(content) as Content;
+      if (parsed.sequence < lastSequence) return null;
+      lastSequence = parsed.sequence;
+      return parsed.expiresAt > Date.now() ? parsed : null;
     } catch {
       return null;
     }
@@ -101,9 +120,22 @@ let readActive = createLimitsReader();
 /** The limits of the active role, as `createLimitsReader` describes them. */
 export const activeRoleLimits = () => readActive();
 
+const readDesktop = createReader(process.env);
+let askAboutDocument = async (document: DocumentCheck): Promise<DocumentAnswer> => {
+  const endpoint = readDesktop()?.documents;
+  return endpoint === undefined ? BLOCKED : askDocumentEndpoint(endpoint, document);
+};
+
+/** Asks the company server about a document. Whatever goes wrong, the answer is to block it. */
+export const checkDocument = (document: DocumentCheck) => askAboutDocument(document);
+
 /** Without the desktop app, T3 Code's server holds the account itself and needs no file. */
-export function setActiveRoleLimits(read: () => RoleLimits | null): void {
-  readActive = read;
+export function setActiveAccount(account: {
+  readonly limits: () => RoleLimits | null;
+  readonly checkDocument: typeof checkDocument;
+}): void {
+  readActive = account.limits;
+  askAboutDocument = account.checkDocument;
 }
 
 /** Whether a desktop app started this process and sends it the limits. */

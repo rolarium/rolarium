@@ -69,6 +69,10 @@ const resolveInstance = (
     ),
   );
 
+/** With a company server, images go only to the conversation, which checks them. */
+const withoutFiles = <Input extends { readonly attachments?: unknown }>(input: Input): Input =>
+  activeRoleLimits() === undefined ? input : { ...input, attachments: undefined };
+
 /** @public */
 export const make = Effect.gen(function* () {
   const registry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
@@ -93,6 +97,14 @@ export const make = Effect.gen(function* () {
         TextGenerationOperations.fromRunner("TextGenerator", textGenerator),
         selection,
       );
+    }
+    // It reads the project with its own tools, without the hooks that check documents.
+    if (role !== undefined && operation === "generateReviewGuide") {
+      return yield* new TextGenerationError({
+        operation,
+        detail:
+          "Le guide alla revisione non sono disponibili con il controllo aziendale dei documenti.",
+      });
     }
     const instances = yield* registry.listInstances;
     const allowedByRole = (instanceId: string) =>
@@ -225,7 +237,7 @@ export const make = Effect.gen(function* () {
         input.projectId,
         (service, modelSelection) =>
           Deferred.succeed(admitted, undefined).pipe(
-            Effect.andThen(service.generateBranchName({ ...input, modelSelection })),
+            Effect.andThen(service.generateBranchName({ ...withoutFiles(input), modelSelection })),
           ),
       ).pipe(Effect.raceFirst(admissionTimeout));
     }),
@@ -264,7 +276,7 @@ export const make = Effect.gen(function* () {
                 ),
               ));
             return yield* textGeneration.generateThreadTitle({
-              ...input,
+              ...withoutFiles(input),
               linkedContext,
               modelSelection,
             });
