@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/node-builtin-import -- Runs in Electron's main process, outside T3 Code's Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- Runs outside T3 Code's Effect runtime.
 import * as NodeCrypto from "node:crypto";
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
@@ -19,6 +19,7 @@ export async function requestLoginCode(
   serverUrl: URL,
   openExternal: (url: string) => Promise<unknown>,
   signal: AbortSignal,
+  returnTo?: string,
 ): Promise<LoopbackCode> {
   const state = NodeCrypto.randomBytes(32).toString("base64url");
   const verifier = NodeCrypto.randomBytes(32).toString("base64url");
@@ -34,7 +35,8 @@ export async function requestLoginCode(
       response.writeHead(404).end();
       return;
     }
-    response.writeHead(200, {
+    response.writeHead(returnTo === undefined ? 200 : 303, {
+      ...(returnTo !== undefined && { Location: returnTo }),
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer",

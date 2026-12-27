@@ -13,15 +13,14 @@
     }
   },
   "scripts": {
-    "test": "vp test run --config ../../vite.config.ts --dir .",
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
+    "@rolegate/account": "workspace:*",
     "@rolegate/client": "workspace:*",
     "@rolegate/policy": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "catalog:",
-    "vite-plus": "catalog:"
+    "@types/node": "catalog:"
   }
 }

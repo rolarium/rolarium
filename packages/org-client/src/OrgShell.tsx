@@ -18,9 +18,16 @@ import {
   TableIcon,
   UsersIcon,
 } from "lucide-react";
-import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
-import { useAccount } from "./account";
+import { recheckPairing, useAccount } from "./account";
 import { AccountGate, AccountMenu } from "./AccountGate";
 import { activateRole, selectRole, useActiveRole, useAssignedRoles } from "./activeRole";
 import { activeScreenId, type Role, ROLE_HOME_PATH } from "./roles";
@@ -65,8 +72,12 @@ export function OrgShell({
   });
   const account = useAccount();
   const role = useActiveRole();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Sends the role to the desktop app's main process and to T3 Code's stores, before T3 Code can start a conversation.
-  useLayoutEffect(() => activateRole(role), [role]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Sends the role to the holder of the account and to T3 Code's stores, before T3 Code can start a conversation.
+  useLayoutEffect(() => activateRole(role, account), [role, account]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- T3 Code leaves its pairing page once the browser is let in, without telling us otherwise.
+  useEffect(recheckPairing, [pathname]);
+  // T3 Code asks for its own pairing first, and shows a guest what was shared.
+  if (account.status === "unpaired") return children;
   // T3 Code starts only once we know who is using it.
   if (!role) return <AccountGate account={account} />;
   return (
@@ -88,10 +99,18 @@ function RoleShell({
   readonly children: ReactNode;
 }) {
   const showRail = !PAGES_WITHOUT_RAIL.test(pathname);
+  // In a browser T3 Code opens a thread of its own as soon as it mounts on the start page, so the
+  // role's first screen must be in place before.
+  const [started, setStarted] = useState(pathname !== "/" || role.screens[0].path === "/");
   // The wrapper stays when the rail hides, so T3 Code never remounts.
   return (
     <div className="flex h-dvh w-full overflow-hidden">
-      <StartScreen router={router} pathname={pathname} role={role} />
+      <StartScreen
+        router={router}
+        pathname={pathname}
+        role={role}
+        onStarted={() => setStarted(true)}
+      />
       {showRail ? <RoleRail router={router} pathname={pathname} role={role} /> : null}
       <div
         // RoleHome turns itself visible again: what it covers must also leave the tab order.
@@ -99,7 +118,7 @@ function RoleShell({
         data-testid="org-content"
         style={showRail ? CONTENT_STYLE : undefined}
       >
-        {children}
+        {started ? children : null}
       </div>
     </div>
   );
@@ -107,17 +126,18 @@ function RoleShell({
 
 /**
  * An app opened on its start page goes to the role's first screen, once; after T3 Code's welcome
- * page, if there is one. It comes before the app in the tree, so that it runs before T3 Code turns
- * the start page into a new draft.
+ * page, if there is one.
  */
 function StartScreen({
   router,
   pathname,
   role,
+  onStarted,
 }: {
   readonly router: AnyRouter;
   readonly pathname: string;
   readonly role: Role;
+  readonly onStarted: () => void;
 }) {
   const done = useRef(false);
   const { path } = role.screens[0];
@@ -125,8 +145,10 @@ function StartScreen({
   useLayoutEffect(() => {
     if (done.current || PAGES_WITHOUT_RAIL.test(pathname)) return;
     done.current = true;
-    if (path !== "/" && pathname === "/") router.history.replace(path);
-  }, [router, pathname, path]);
+    if (path === "/" || pathname !== "/") return;
+    router.history.replace(path);
+    void router.load().finally(onStarted);
+  }, [router, pathname, path, onStarted]);
   return null;
 }
 

@@ -2,12 +2,11 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import { CompanyAccount, readServerUrl } from "@rolegate/account";
 import type { AccountState } from "@rolegate/client/account";
 import { LimitsWriter } from "@rolegate/policy/file";
 
 import * as Channels from "./channels.ts";
-import { CompanyAccount } from "./CompanyAccount.ts";
-import { readServerUrl } from "./serverUrl.ts";
 
 /** How long an admin's change can take to reach an open app. */
 const REFRESH_INTERVAL_MS = 60_000;
@@ -99,7 +98,7 @@ export function startCompanyAccount(electron: MainElectron, configuredUrl: strin
   handle(Channels.CANCEL_SIGN_IN, (account) => account.cancelSignIn());
   handle(Channels.SIGN_OUT, (account) => account.signOut());
   handle(Channels.SET_ACTIVE_ROLE, (account, _sender, id) =>
-    account.setActiveRole(typeof id === "string" ? id : null),
+    typeof id === "string" ? account.setActiveRole(id) : undefined,
   );
   handle(Channels.SIGN_IN, async (account, sender) => {
     if (!(await account.signIn())) return;

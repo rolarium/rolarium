@@ -2,7 +2,7 @@ import { Menu } from "@base-ui/react/menu";
 import { UserIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { cancelSignIn, type ClientAccount, signIn, signOut } from "./account";
+import { cancelSignIn, type ClientAccount, signIn, signOut, signsInHere } from "./account";
 import type { AccountState } from "./accountContract";
 
 /** Takes the place of the app while nobody with a role is signed in. */
@@ -21,23 +21,31 @@ function GateContent({ account }: { readonly account: ClientAccount }) {
     case "signed-out":
       return (
         <>
-          <Heading title="Accedi">Usa il tuo account aziendale. Si aprirà il browser.</Heading>
+          <Heading title="Accedi">
+            Usa il tuo account aziendale.{signsInHere ? "" : " Si aprirà il browser."}
+          </Heading>
           {account.message ? (
             <p role="alert" className="text-sm text-destructive-foreground">
               {account.message}
             </p>
           ) : null}
-          <GateButton onClick={signIn}>Accedi con il browser</GateButton>
+          <GateButton onClick={signIn}>
+            {signsInHere ? "Accedi" : "Accedi con il browser"}
+          </GateButton>
         </>
       );
     case "signing-in":
       return (
         <>
-          <Heading title="Completa l'accesso nel browser">
-            Quando hai finito, torni qui automaticamente.
+          <Heading title={signsInHere ? "Accesso in corso" : "Completa l'accesso nel browser"}>
+            {signsInHere
+              ? "Se lo hai interrotto, ricomincia."
+              : "Quando hai finito, torni qui automaticamente."}
           </Heading>
           <div className="flex gap-3">
-            <GateButton onClick={signIn}>Riapri il browser</GateButton>
+            <GateButton onClick={signIn}>
+              {signsInHere ? "Ricomincia" : "Riapri il browser"}
+            </GateButton>
             <GateButton secondary onClick={cancelSignIn}>
               Annulla
             </GateButton>

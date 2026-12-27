@@ -22,7 +22,7 @@ const desktop = vi.hoisted(() => {
     signIn: vi.fn(async () => {}),
     cancelSignIn: vi.fn(async () => {}),
     signOut: vi.fn(async () => {}),
-    setActiveRole: vi.fn(async (_id: string | null) => {}),
+    setActiveRole: vi.fn(async (_id: string) => {}),
     onChange: (next: (state: AccountState) => void) => {
       listener = next;
       return () => {};
@@ -56,6 +56,7 @@ const assigned = (id: string) => ({
 const signedIn = (...roles: ReadonlyArray<string>): AccountState => ({
   status: "signed-in",
   offline: false,
+  activeRoleId: null,
   user: { name: "Ada", email: "ada@example.test", roles: roles.map(assigned) },
 });
 
@@ -96,6 +97,13 @@ it("shows the app only to a signed-in user, with the roles the server assigned",
   ).toEqual(["qa", "software-engineer"]);
   await page.getByRole("menuitemradio", { name: "software-engineer" }).click();
   expect(desktop.setActiveRole).toHaveBeenLastCalledWith("software-engineer");
+  await expect.element(page.getByRole("button", { name: "Pull request" })).toBeVisible();
+
+  // Another window chooses a role.
+  desktop.change({ ...signedIn("qa", "software-engineer"), activeRoleId: "qa" } as AccountState);
+  await expect.element(page.getByRole("button", { name: "Pull request" })).not.toBeInTheDocument();
+  await selector.click();
+  await page.getByRole("menuitemradio", { name: "software-engineer" }).click();
   await expect.element(page.getByRole("button", { name: "Pull request" })).toBeVisible();
 
   // An admin removes the active role.
@@ -144,6 +152,7 @@ it("starts on the role's first screen and turns a published button into a draft"
   const publish = (title: string): AccountState => ({
     status: "signed-in",
     offline: false,
+    activeRoleId: null,
     user: {
       name: "Ada",
       email: null,
@@ -191,4 +200,43 @@ it("starts on the role's first screen and turns a published button into a draft"
   await page.getByRole("button", { name: "Scrivi un'offerta" }).click();
   await expect.element(page.getByText("draft page")).toBeVisible();
   expect(router.state.location.search).toEqual({ prompt: "$offer" });
+});
+
+it("reaches the role's first screen before T3 Code can open a page of its own", async () => {
+  const root = createRootRoute({ component: Outlet });
+  const chatMounted = vi.fn();
+  const at = (path: string, component: () => React.ReactNode) =>
+    createRoute({ getParentRoute: () => root, path, component });
+  const router = createRouter({
+    routeTree: root.addChildren([
+      at("/", () => {
+        chatMounted();
+        return <p>chat page</p>;
+      }),
+      at("/org", () => <p>role page</p>),
+    ]),
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+  });
+  // As T3 Code does while the page starts.
+  await router.load();
+  const { config } = assigned("sales");
+  const home = {
+    id: "home",
+    label: "Home",
+    icon: "home",
+    type: "blocks",
+    title: "Home",
+    blocks: [],
+  };
+  desktop.change({
+    ...signedIn("sales"),
+    user: {
+      name: "Ada",
+      email: null,
+      roles: [{ ...assigned("sales"), config: { ...config, screens: [home, ...config.screens] } }],
+    },
+  } as AccountState);
+  await using _screen = await render(<AppRoot router={router as unknown as AppRouter} />);
+  await expect.element(page.getByText("role page")).toBeVisible();
+  expect(chatMounted).not.toHaveBeenCalled();
 });

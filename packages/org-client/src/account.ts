@@ -1,21 +1,24 @@
 import { useSyncExternalStore } from "react";
 
-import type { AccountState } from "./accountContract";
+import { startWebAccount, type WebAccountState } from "./webAccount";
 
-export type ClientAccount = AccountState | { readonly status: "loading" };
+export type ClientAccount = WebAccountState | { readonly status: "loading" };
 
-const bridge = typeof window === "undefined" ? undefined : window.rolegateAccount;
+const desktop = typeof window === "undefined" ? undefined : window.rolegateAccount;
 const listeners = new Set<() => void>();
-let account: ClientAccount = { status: bridge ? "loading" : "disabled" };
+let account: ClientAccount = { status: "loading" };
 
-function update(next: AccountState) {
+function update(next: ClientAccount) {
   account = next;
   for (const listener of listeners) listener();
 }
 
-if (bridge) {
-  bridge.onChange(update);
-  bridge.getState().then(
+const web = desktop || typeof window === "undefined" ? undefined : startWebAccount(update);
+const holder = desktop ?? web;
+
+if (desktop) {
+  desktop.onChange(update);
+  desktop.getState().then(
     (state) => {
       // A change that arrived meanwhile is newer than this answer.
       if (account.status === "loading") update(state);
@@ -35,7 +38,21 @@ export function useAccount(): ClientAccount {
   return useSyncExternalStore(subscribe, () => account);
 }
 
-export const signIn = () => void bridge?.signIn();
-export const cancelSignIn = () => void bridge?.cancelSignIn();
-export const setActiveRole = (id: string | null) => void bridge?.setActiveRole(id);
-export const signOut = () => void bridge?.signOut();
+/** Whether signing in leaves this page, instead of opening a browser beside the app. */
+export const signsInHere = web !== undefined;
+
+export const signIn = () => void holder?.signIn();
+export const cancelSignIn = () => void holder?.cancelSignIn();
+export const signOut = () => void holder?.signOut();
+
+/** Shown at once; the holder of the account confirms it. */
+export function setActiveRole(id: string) {
+  if (account.status !== "signed-in") return;
+  update({ ...account, activeRoleId: id });
+  void holder?.setActiveRole(id);
+}
+
+/** T3 Code may have let this browser in since the last answer. */
+export function recheckPairing() {
+  if (account.status === "unpaired") web?.refresh();
+}

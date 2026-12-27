@@ -6,6 +6,7 @@ import type { RoleLimits } from "./roleLimits.ts";
 
 const FILE_VARIABLE = "ROLEGATE_LIMITS_FILE";
 const KEY_VARIABLE = "ROLEGATE_LIMITS_KEY";
+const SERVER_VARIABLE = "ROLEGATE_SERVER_URL";
 
 interface Content {
   /** Grows at every write: an older file, put back, is refused. */
@@ -71,7 +72,8 @@ export function createLimitsReader(environment: NodeJS.ProcessEnv = process.env)
   return (): RoleLimits | null | undefined => {
     const path = environment[FILE_VARIABLE];
     const key = environment[KEY_VARIABLE];
-    if (!path && !key) return undefined;
+    // With a company server but no desktop app, nothing starts until an account takes over.
+    if (!path && !key) return environment[SERVER_VARIABLE] ? null : undefined;
     if (!path || !key) return null;
     try {
       const [signature = "", content = ""] = NodeFS.readFileSync(toLocalPath(path), "utf8").split(
@@ -94,8 +96,19 @@ export function createLimitsReader(environment: NodeJS.ProcessEnv = process.env)
   };
 }
 
-/** The limits of the role active in the desktop app that started this process. */
-export const activeRoleLimits = createLimitsReader();
+let readActive = createLimitsReader();
+
+/** The limits of the active role, as `createLimitsReader` describes them. */
+export const activeRoleLimits = () => readActive();
+
+/** Without the desktop app, T3 Code's server holds the account itself and needs no file. */
+export function setActiveRoleLimits(read: () => RoleLimits | null): void {
+  readActive = read;
+}
+
+/** Whether a desktop app started this process and sends it the limits. */
+export const isDesktopLimited = (environment: NodeJS.ProcessEnv): boolean =>
+  Boolean(environment[KEY_VARIABLE]);
 
 /** Inside WSL, where Windows drives are mounted under `/mnt`. */
 function toLocalPath(path: string): string {
