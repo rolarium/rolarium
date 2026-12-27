@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "align:upstream": "node src/align-upstream.ts",
     "check:upstream": "node src/check-upstream-patches.ts",
     "test": "vp test run --config ../../vite.config.ts --dir .",
     "typecheck": "effect-tsgo tsrs --noEmit"

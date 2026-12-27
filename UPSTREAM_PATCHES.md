@@ -87,7 +87,15 @@ Questo comando confronta l'ultimo commit con la release di partenza, scaricata d
 node packages/org-tools/src/check-upstream-patches.ts
 ```
 
-Quando allinei il fork a una nuova release, uniscila con merge e aggiorna qui la release di partenza nella stessa pull request.
+## Allineamento
+
+Questo comando cerca l'ultima release stabile di T3 Code. Se è nuova, apre una pull request con il merge e aggiorna qui la release di partenza. In caso di conflitti la pull request è una bozza che li elenca. Non unisce mai da solo e non tocca la cartella in cui lavori:
+
+```bash
+node packages/org-tools/src/align-upstream.ts
+```
+
+Con `--dry-run` mostra solo i conflitti.
 
 Una release può aggiungere workflow, che su GitHub nascono attivi. Subito dopo il merge, elenca quelli attivi: deve restare solo `org-upstream-patches.yml`.
 
