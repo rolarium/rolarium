@@ -116,6 +116,10 @@ export function limitRuntimeMode<Mode extends RoleRuntimeMode>(
     .toSorted((left, right) => rank(right) - rank(left))[0];
 }
 
+/** Whether an agent may be as autonomous as `mode`. */
+export const isWithinRuntimeMode = (role: RoleLimits, mode: RoleRuntimeMode): boolean =>
+  rank(mode) <= rank(role.maxRuntimeMode);
+
 const rank = (mode: RoleRuntimeMode) => RUNTIME_MODES.indexOf(mode);
 
 const isTextList = (value: unknown): value is ReadonlyArray<string> =>

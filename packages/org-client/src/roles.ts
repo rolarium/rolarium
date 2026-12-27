@@ -29,11 +29,13 @@ export interface Role {
 }
 
 export const ROLE_HOME_PATH = "/org";
+export const CLAUDE_CODE_PATH = "/claude-code";
 
 const PAGE_PATHS: Readonly<Record<string, string>> = {
   chat: "/",
   issues: "/issues",
   "pull-requests": "/pull-requests",
+  "claude-code": CLAUDE_CODE_PATH,
 };
 
 const CHAT: ScreenConfig = { id: "chat", label: "Chat", icon: "chat", type: "page", page: "chat" };
@@ -104,7 +106,8 @@ export function activeScreenId(role: Role, pathname: string, screenId: unknown):
   );
   if (owner) return owner.id;
   // Threads and drafts have their own URLs; pages that belong to no screen highlight nothing.
-  const isUtilityPage = /^\/(issues|pull-requests|workflows|usage|settings|projects)(\/|$)/;
+  const isUtilityPage =
+    /^\/(issues|pull-requests|claude-code|workflows|usage|settings|projects)(\/|$)/;
   if (isUtilityPage.test(pathname)) return null;
   return role.screens.find((screen) => screen.path === "/")?.id ?? null;
 }
@@ -241,6 +244,13 @@ const DEMO_CONFIGS: Readonly<Record<string, RoleConfig>> = {
         icon: "pull-requests",
         type: "page",
         page: "pull-requests",
+      },
+      {
+        id: "claude-code",
+        label: "Claude Code",
+        icon: "terminal",
+        type: "page",
+        page: "claude-code",
       },
     ],
   },
