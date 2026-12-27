@@ -31,6 +31,8 @@ let sessions: Map<string, number>;
 let signer: NodeCrypto.KeyObject;
 let challenge: string | null;
 let requests: Array<string>;
+let checks: Array<unknown>;
+let answerCheck: (response: NodeHttp.ServerResponse) => void;
 
 let stored: string | null;
 let states: Array<AccountState>;
@@ -44,6 +46,7 @@ beforeEach(async () => {
   signer = privateKey;
   challenge = null;
   requests = [];
+  checks = [];
   stored = null;
   states = [];
   limits = undefined;
@@ -68,6 +71,10 @@ beforeEach(async () => {
     if (request.url === "/api/logout") {
       sessions.delete(token);
       return reply(200);
+    }
+    if (request.url === "/api/documents/check") {
+      checks.push([request.headers["x-rolegate-role"], JSON.parse(body)]);
+      return answerCheck(response);
     }
     if (request.url !== "/api/me/signed-roles") return reply(404);
     const user = { id: "1", name: "Ada", email: "ada@example.test" };
@@ -309,6 +316,62 @@ describe("CompanyAccount", () => {
       stored = damaged;
       expect(start().state.status).toBe("signed-out");
     }
+  });
+});
+
+describe("checkDocument", () => {
+  const document = { sha256: "a".repeat(64), destination: "claudeAgent" } as const;
+  const blocked = { decision: "block", answered: false };
+  const json = (body: string, status = 200) => {
+    answerCheck = (response) => response.writeHead(status).end(body);
+  };
+
+  it("asks as the active role and returns the server's decision", async () => {
+    const account = start();
+    await account.signIn();
+    account.setActiveRole("qa");
+    for (const decision of ["allow", "approval", "block"]) {
+      json(JSON.stringify({ decision, level: null, reason: "rule", policyVersion: 1 }));
+      expect(await account.checkDocument(document)).toEqual({ decision, answered: true });
+    }
+    expect(checks[0]).toEqual(["qa", document]);
+  });
+
+  it("blocks when there is no valid decision", async () => {
+    const account = start();
+    json('{"decision":"allow"}');
+    expect(await account.checkDocument(document)).toEqual(blocked);
+    await account.signIn();
+    expect(await account.checkDocument(document)).toEqual(blocked);
+    expect(checks).toEqual([]);
+
+    account.setActiveRole("qa");
+    for (const [body, status] of [
+      ['{"decision":"allow"}', 500],
+      ['{"decision":"maybe"}', 200],
+      ["{}", 200],
+      ["null", 200],
+      ["<html>", 200],
+    ] as const) {
+      json(body, status);
+      expect(await account.checkDocument(document)).toEqual(blocked);
+    }
+    online = false;
+    expect(await account.checkDocument(document)).toEqual(blocked);
+  });
+
+  it("blocks when the server hangs, also halfway through its answer", async () => {
+    const account = start();
+    await account.signIn();
+    account.setActiveRole("qa");
+    const hanging: Array<(response: NodeHttp.ServerResponse) => void> = [
+      () => {},
+      (response) => response.writeHead(200).write('{"decision":"allow"'),
+    ];
+    answerCheck = (response) => hanging.pop()!(response);
+    const answers = [account.checkDocument(document), account.checkDocument(document)];
+    expect(await Promise.all(answers)).toEqual([blocked, blocked]);
+    expect(hanging).toEqual([]);
   });
 });
 
