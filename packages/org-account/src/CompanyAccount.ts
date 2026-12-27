@@ -3,11 +3,14 @@ import type { AccountState } from "@rolegate/client/account";
 
 import { readRoleLimits, type RoleLimits } from "@rolegate/policy";
 
+import { BLOCKED, type DocumentAnswer, type DocumentCheck, readAnswer } from "./documentCheck.ts";
 import { requestLoginCode } from "./loopbackLogin.ts";
 import { isRecord, type VerifiedRoles, verifyRoles } from "./signedRoles.ts";
 
 const ROLES_PATH = "/api/me/signed-roles";
 const REQUEST_TIMEOUT_MS = 10_000;
+/** Someone is waiting to send a message, and Copilot lets a slow hook through. */
+const CHECK_TIMEOUT_MS = 3_000;
 /** As long as the server keeps a login open. */
 const LOGIN_TIMEOUT_MS = 10 * 60_000;
 
@@ -160,6 +163,32 @@ export class CompanyAccount {
     else this.#showOffline(session);
   }
 
+  /**
+   * Asks the company server whether a document may go to a provider, as the active role. Every
+   * failure blocks: a server that is down, slow or out of date must not let documents out.
+   */
+  async checkDocument(check: DocumentCheck): Promise<DocumentAnswer> {
+    const session = this.#session;
+    const role = this.#activeRoleId;
+    if (!session || !role) return BLOCKED;
+    try {
+      const response = await this.#request(
+        "/api/documents/check",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Rolegate-Role": role },
+          body: JSON.stringify(check),
+          signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+        },
+        session.token,
+      );
+      return readAnswer(await readJson(response));
+    } catch (error) {
+      console.error("Controllo del documento non riuscito:", error);
+      return BLOCKED;
+    }
+  }
+
   #showOffline(session: Session): void {
     this.#setState(this.#signedIn(session, true));
   }
@@ -208,12 +237,12 @@ export class CompanyAccount {
     const headers = new Headers(init.headers);
     if (token) headers.set("Authorization", `Bearer ${token}`);
     return this.#host.fetch(new URL(path, this.#host.serverUrl).href, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       ...init,
       headers,
       credentials: "omit",
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   }
 }
