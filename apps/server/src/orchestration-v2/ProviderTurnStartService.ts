@@ -1566,7 +1566,7 @@ export const layer: Layer.Layer<
         if (error._tag === "RuntimePolicyRoleError") {
           yield* settleStartFailure({
             signal: "role-limits",
-            title: "Non permesso dal ruolo",
+            title: "Not allowed by the role",
             error,
             message: error.message,
           });

@@ -102,8 +102,7 @@ export const make = Effect.gen(function* () {
     if (role !== undefined && operation === "generateReviewGuide") {
       return yield* new TextGenerationError({
         operation,
-        detail:
-          "Le guide alla revisione non sono disponibili con il controllo aziendale dei documenti.",
+        detail: "Review guides are not available with the company document checks.",
       });
     }
     const instances = yield* registry.listInstances;
@@ -179,7 +178,7 @@ export const make = Effect.gen(function* () {
     if (!allowedByRole(selection.instanceId)) {
       return yield* new TextGenerationError({
         operation,
-        detail: "Il ruolo attivo non permette nessun agente in grado di scrivere questo testo.",
+        detail: "The active role allows no agent that can write this text.",
       });
     }
     if (cannotInvestigate && selection.instanceId === rejectedId) {

@@ -75,7 +75,7 @@ describe("refuseToolInput", () => {
       "link.ts",
       `file://${project}/docs/secret.md`,
     ]) {
-      expect(await read(path), path).toContain("non permettono");
+      expect(await read(path), path).toContain("do not allow");
     }
     for (const command of [
       "cat docs/secret.md",
@@ -91,7 +91,7 @@ describe("refuseToolInput", () => {
       "cat docs/secre?.md",
       `x=$(cat ${project}/docs/secret.md)`,
     ]) {
-      expect(await run(command), command).toContain("non permettono");
+      expect(await run(command), command).toContain("do not allow");
     }
     expect(await refuseToolInput(context, { files: [{ uri: "docs/secret.md" }] })).toBeDefined();
   });
@@ -117,8 +117,8 @@ describe("refuseToolInput", () => {
   it("wants an approval for office formats, and for files outside the project", async () => {
     write(NodePath.join(project, "clients.csv"), "a,b");
     const outside = write(NodePath.join(base, "elsewhere/notes.md"), "notes");
-    expect(await read("clients.csv")).toContain("approvazione");
-    expect(await read(outside)).toContain("approvazione");
+    expect(await read("clients.csv")).toContain("approval");
+    expect(await read(outside)).toContain("approval");
     write(NodePath.join(base, "elsewhere/.git/HEAD"), "ref");
     expect(await read(outside)).toBeUndefined();
     expect(await read(write(NodePath.join(base, "agent/output.txt"), "long"))).toBeUndefined();
@@ -126,12 +126,12 @@ describe("refuseToolInput", () => {
 
   it("blocks when the check fails or there are too many files", async () => {
     decide = async () => ({ decision: "block", answered: false });
-    expect(await read("src/index.ts")).toContain("Non è stato possibile");
+    expect(await read("src/index.ts")).toContain("could not be checked");
     decide = () => Promise.reject(new Error("broken"));
-    expect(await read("src/index.ts")).toContain("Non è stato possibile");
+    expect(await read("src/index.ts")).toContain("could not be checked");
     for (let index = 0; index <= 500; index++)
       write(NodePath.join(project, `many/${index}.ts`), "");
-    expect(await run("cat many/*.ts")).toContain("troppi");
+    expect(await run("cat many/*.ts")).toContain("too many");
   });
 
   it("blocks when the check hangs, before the agent stops waiting", async () => {
@@ -145,7 +145,7 @@ describe("refuseToolInput", () => {
       const refusal = read("src/index.ts");
       await asked.promise;
       vi.advanceTimersByTime(8_000);
-      expect(await refusal).toContain("Non è stato possibile");
+      expect(await refusal).toContain("could not be checked");
     } finally {
       vi.useRealTimers();
     }
@@ -157,8 +157,8 @@ describe("refuseToolOutput", () => {
     refuseToolOutput(context, { tool, input, output });
 
   it("withholds a search that quotes a secret file", async () => {
-    expect(await search({ content: "docs/secret.md:1:Riservato" })).toContain("non permettono");
-    expect(await search("secret.md-1-Riservato")).toContain("non permettono");
+    expect(await search({ content: "docs/secret.md:1:Riservato" })).toContain("do not allow");
+    expect(await search("secret.md-1-Riservato")).toContain("do not allow");
     expect(
       await search("piano segreto.md:Riservato", "bash", { command: "grep -r R docs" }),
     ).toBeDefined();
@@ -175,12 +175,12 @@ describe("refuseToolOutput", () => {
     expect(await replace("Bash", shell)).toEqual({
       ...shell,
       stdout: "",
-      stderr: expect.stringContaining("non permettono"),
+      stderr: expect.stringContaining("do not allow"),
     });
     const grep = { mode: "content", numFiles: 0, filenames: [], content: line };
     expect(await replace("Grep", grep)).toEqual({
       ...grep,
-      content: expect.stringContaining("non permettono"),
+      content: expect.stringContaining("do not allow"),
     });
     expect(await replace("Bash", { ...shell, stdout: "ok" })).toBeUndefined();
   });
@@ -196,18 +196,18 @@ describe("attachments", () => {
     const refusal = await attach("1.md", SECRET, "piano.md");
     expect(refusal).toContain('"piano.md"');
     // The user reads this one, not the agent.
-    expect(refusal).not.toContain("Dillo all'utente");
-    expect(await read("docs/secret.md")).toContain("Dillo all'utente");
-    expect(await attach("2.png", "image", "schermata.png")).toContain("approvazione");
+    expect(refusal).not.toContain("Tell the user");
+    expect(await read("docs/secret.md")).toContain("Tell the user");
+    expect(await attach("2.png", "image", "schermata.png")).toContain("approval");
     expect(await attach("3.txt", "text", "Pasted", { _tag: "pasted-text" })).toBeUndefined();
     const missing = { path: NodePath.join(base, "attachments/none"), attachment: { name: "x" } };
-    expect(await refuseAttachments(context, [missing])).toContain("Non è stato possibile");
+    expect(await refuseAttachments(context, [missing])).toContain("could not be checked");
   });
 
   it("gives extracted text the classification of its document", async () => {
     write(NodePath.join(base, "attachments/4.docx"), SECRET);
     const text = write(NodePath.join(base, "attachments/4.docx-v37.txt"), "fusione");
-    expect(await read(text)).toContain("non permettono");
+    expect(await read(text)).toContain("do not allow");
     expect(checks.at(-1)).toEqual({
       sha256: hashOf(SECRET),
       destination: "claudeAgent",

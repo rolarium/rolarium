@@ -23,7 +23,7 @@ if (desktop) {
       // A change that arrived meanwhile is newer than this answer.
       if (account.status === "loading") update(state);
     },
-    () => update({ status: "signed-out", message: "Accesso non disponibile. Riavvia l'app." }),
+    () => update({ status: "signed-out", message: "Sign-in is not available. Restart the app." }),
   );
 }
 

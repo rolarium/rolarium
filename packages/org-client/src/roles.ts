@@ -79,12 +79,12 @@ export const blocksPath = (screenId: string) =>
 
 const OUTDATED_APP: RoleScreen = {
   id: "outdated-app",
-  label: "Avviso",
+  label: "Notice",
   icon: "home",
   path: blocksPath("outdated-app"),
   content: {
-    title: "Aggiorna l'app",
-    blocks: [{ type: "text", text: "Questo ruolo richiede una versione più recente dell'app." }],
+    title: "Update the app",
+    blocks: [{ type: "text", text: "This role needs a newer version of the app." }],
   },
 };
 
@@ -134,7 +134,7 @@ export function buildPrompt(run: ButtonRun, values: Readonly<Record<string, stri
       return `$${run.skill} ${fill(run.input ?? "")}`.trim();
     case "tool":
       return [
-        `Usa lo strumento "${run.tool}" del server MCP "${run.server}".`,
+        `Use the tool "${run.tool}" of the MCP server "${run.server}".`,
         ...Object.entries(run.arguments).map(([name, value]) => `${name}: ${fill(value)}`),
       ].join("\n");
   }
@@ -154,71 +154,71 @@ const DEMO_CONFIGS: Readonly<Record<string, RoleConfig>> = {
     screens: [
       {
         id: "home",
-        label: "Attività",
+        label: "Tasks",
         icon: "home",
         type: "blocks",
-        title: "Cosa vuoi preparare?",
+        title: "What do you want to prepare?",
         blocks: [
           {
             type: "buttons",
             buttons: [
               {
                 id: "prd",
-                label: "Scrivi un PRD",
-                description: "Parti da un problema e ottieni una prima bozza da rivedere.",
+                label: "Write a PRD",
+                description: "Start from a problem and get a first draft to review.",
                 fields: [
                   {
                     id: "title",
-                    label: "Nome dell'iniziativa",
-                    placeholder: "Es. Accesso con SSO",
+                    label: "Initiative name",
+                    placeholder: "E.g. Sign-in with SSO",
                   },
                   {
                     id: "problem",
-                    label: "Problema da risolvere",
-                    placeholder: "Chi ha il problema e cosa succede oggi?",
+                    label: "Problem to solve",
+                    placeholder: "Who has the problem, and what happens today?",
                     multiline: true,
                   },
                 ],
                 run: {
                   type: "prompt",
                   prompt:
-                    "Aiutami a scrivere un PRD in italiano per: {{title}}\n\nProblema:\n{{problem}}\n\nPrima fammi le domande indispensabili. Poi proponi obiettivi, utenti, requisiti, esclusioni, metriche di successo e questioni aperte. Segnala le ipotesi e non modificare file.",
+                    "Help me write a PRD for: {{title}}\n\nProblem:\n{{problem}}\n\nFirst ask me the essential questions. Then propose goals, users, requirements, exclusions, success metrics and open questions. Point out assumptions and do not change any files.",
                 },
               },
               {
                 id: "requirements",
-                label: "Definisci i requisiti",
-                description: "Trasforma una richiesta in requisiti verificabili.",
+                label: "Define requirements",
+                description: "Turn a request into verifiable requirements.",
                 fields: [
                   {
                     id: "request",
-                    label: "Richiesta",
-                    placeholder: "Incolla la richiesta o descrivila con parole tue",
+                    label: "Request",
+                    placeholder: "Paste the request or describe it in your own words",
                     multiline: true,
                   },
                 ],
                 run: {
                   type: "prompt",
                   prompt:
-                    "Trasforma questa richiesta in requisiti chiari e verificabili, in italiano:\n\n{{request}}\n\nPer ognuno indica criteri di accettazione e casi limite. Elenca a parte ambiguità e domande. Non modificare file.",
+                    "Turn this request into clear, verifiable requirements:\n\n{{request}}\n\nFor each one give acceptance criteria and edge cases. List ambiguities and questions separately. Do not change any files.",
                 },
               },
               {
                 id: "backlog",
-                label: "Prepara il backlog",
-                description: "Dividi un obiettivo in attività ordinate per priorità.",
+                label: "Prepare the backlog",
+                description: "Break a goal into tasks in order of priority.",
                 fields: [
                   {
                     id: "goal",
-                    label: "Obiettivo",
-                    placeholder: "Quale risultato vuoi raggiungere?",
+                    label: "Goal",
+                    placeholder: "What result do you want to achieve?",
                     multiline: true,
                   },
                 ],
                 run: {
                   type: "prompt",
                   prompt:
-                    "Proponi un backlog in italiano per questo obiettivo:\n\n{{goal}}\n\nDividilo in user story piccole, con criteri di accettazione, dipendenze e priorità motivata. Non creare issue e non modificare file.",
+                    "Propose a backlog for this goal:\n\n{{goal}}\n\nBreak it into small user stories, with acceptance criteria, dependencies and a reasoned priority. Do not create issues and do not change any files.",
                 },
               },
             ],
@@ -234,10 +234,10 @@ const DEMO_CONFIGS: Readonly<Record<string, RoleConfig>> = {
     shortName: "SE",
     screens: [
       CHAT,
-      { id: "issues", label: "Issue", icon: "issues", type: "page", page: "issues" },
+      { id: "issues", label: "Issues", icon: "issues", type: "page", page: "issues" },
       {
         id: "pull-requests",
-        label: "Pull request",
+        label: "Pull requests",
         icon: "pull-requests",
         type: "page",
         page: "pull-requests",

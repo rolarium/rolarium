@@ -28,8 +28,8 @@ it("switches role and moves to its first screen", async () => {
   await page.getByRole("menuitemradio", { name: "Software Engineer" }).click();
 
   await expect.element(page.getByText("chat page")).toBeVisible();
-  await expect.element(page.getByRole("button", { name: "Pull request" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Pull requests" })).toBeVisible();
   await expect
-    .element(page.getByRole("button", { name: "Attività", exact: true }))
+    .element(page.getByRole("button", { name: "Tasks", exact: true }))
     .not.toBeInTheDocument();
 });

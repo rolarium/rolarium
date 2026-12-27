@@ -104,7 +104,7 @@ const refuseFilesIn = (context: GuardContext, input: unknown) =>
   refuse(async () => checkFiles(context, await filesInArguments(input, context.cwd)));
 
 const forAgent = (refusal: string | undefined) =>
-  refusal && `${refusal} Dillo all'utente e non cercare un'altra strada.`;
+  refusal && `${refusal} Tell the user and do not look for another way.`;
 
 /** Why the model may not see what a tool returned, or undefined. Never throws. */
 export async function refuseToolOutput(
@@ -165,7 +165,7 @@ export const mentionsIn = (prompt: string): ReadonlyArray<string> =>
 async function refuse(check: () => Promise<string | undefined>): Promise<string | undefined> {
   let timer: NodeJS.Timeout | undefined;
   const failed =
-    "Non è stato possibile controllare i documenti con il server aziendale, quindi restano bloccati.";
+    "The documents could not be checked with the company server, so they stay blocked.";
   try {
     const deadline = new Promise<string>((resolve) => {
       timer = setTimeout(() => resolve(failed), DEADLINE_MS);
@@ -183,7 +183,7 @@ async function checkFiles(
   files: ReadonlySet<string>,
 ): Promise<string | undefined> {
   if (files.size > MAX_FILES) {
-    return `Questa operazione riguarda più di ${MAX_FILES} file, troppi da controllare insieme. Limitala a una cartella o a meno file.`;
+    return `This operation involves more than ${MAX_FILES} files, too many to check together. Limit it to a folder or to fewer files.`;
   }
   const roots = await realPaths([context.cwd, ...(context.extraRoots ?? [])]);
   const agentFolders = await realPaths(context.agentFolders ?? []);
@@ -211,10 +211,10 @@ async function checkFiles(
 function explain(name: string, { decision, answered }: DocumentAnswer): string | undefined {
   if (decision === "allow") return undefined;
   return !answered
-    ? `Non è stato possibile controllare "${name}" con il server aziendale, quindi resta bloccato.`
+    ? `"${name}" could not be checked with the company server, so it stays blocked.`
     : decision === "approval"
-      ? `"${name}" non può essere inviato all'agente senza un'approvazione. La richiesta è già stata inoltrata a chi gestisce i documenti: riprova dopo la risposta.`
-      : `Le regole aziendali non permettono di inviare "${name}" a questo agente.`;
+      ? `"${name}" cannot be sent to the agent without an approval. The request has already been sent to the people who manage documents: try again after they answer.`
+      : `Company rules do not allow sending "${name}" to this agent.`;
 }
 
 /** Checks a few at a time and stops at the first refusal. */

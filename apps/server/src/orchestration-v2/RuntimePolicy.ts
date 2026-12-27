@@ -135,10 +135,10 @@ export const applyRoleLimits = Effect.fn("RuntimePolicyV2.applyRoleLimits")(func
   const { role, threadId, driver, policy } = input;
   const refuse = (detail: string) => new RuntimePolicyRoleError({ threadId, detail });
   if (role === null) {
-    return yield* refuse("Nessun ruolo attivo. Accedi a Rolegate e scegli un ruolo.");
+    return yield* refuse("No active role. Sign in to Rolegate and choose a role.");
   }
   if (driver === undefined || !allowsProvider(role, driver)) {
-    return yield* refuse(`Il ruolo ${role.name} non permette questo agente. Scegline un altro.`);
+    return yield* refuse(`The ${role.name} role does not allow this agent. Choose another one.`);
   }
   const supported = input.supportedRuntimeModes?.length
     ? input.supportedRuntimeModes
@@ -146,7 +146,7 @@ export const applyRoleLimits = Effect.fn("RuntimePolicyV2.applyRoleLimits")(func
   const runtimeMode = limitRuntimeMode(role, policy.runtimeMode, supported);
   if (runtimeMode === undefined) {
     return yield* refuse(
-      `Questo agente non ha una modalità entro il limite del ruolo ${role.name}. Scegline un altro.`,
+      `This agent has no mode within the limit of the ${role.name} role. Choose another one.`,
     );
   }
   const maxRuntimeMode = isRuntimeModeAbove(role.maxRuntimeMode, policy.maxRuntimeMode)

@@ -170,7 +170,7 @@ function RoleRail({
   const activeId = activeScreenId(role, pathname, screenId);
   return (
     <nav
-      aria-label="Ruolo e schermate"
+      aria-label="Role and screens"
       className="flex w-16 shrink-0 flex-col items-center gap-1 border-e border-border bg-background px-1 pb-3 text-foreground [-webkit-app-region:drag]"
       // T3 Code sets the inset (90px at 100% zoom) only on macOS, whose window buttons sit over the rail.
       style={{
@@ -228,7 +228,7 @@ function RoleSelector({
   return (
     <Menu.Root>
       <Menu.Trigger
-        aria-label={`Ruolo attivo: ${role.label}. Cambia ruolo`}
+        aria-label={`Active role: ${role.label}. Change role`}
         className="mb-2 flex h-9 w-full items-center justify-center gap-0.5 rounded-md border border-border text-xs font-semibold outline-none [-webkit-app-region:no-drag] hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
       >
         {role.shortLabel}
@@ -260,7 +260,7 @@ function RoleSelector({
             </Menu.RadioGroup>
             {demo ? (
               <p className="mt-1 border-t border-border px-2 pt-2 pb-1 text-xs text-muted-foreground">
-                Ruoli dimostrativi
+                Demo roles
               </p>
             ) : null}
           </Menu.Popup>

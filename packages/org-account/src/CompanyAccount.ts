@@ -124,7 +124,7 @@ export class CompanyAccount {
       console.error("Accesso a Rolegate non riuscito:", error);
       this.#setState({
         status: "signed-out",
-        message: timeout.aborted ? "Accesso scaduto. Riprova." : "Accesso non riuscito. Riprova.",
+        message: timeout.aborted ? "Sign-in expired. Try again." : "Sign-in failed. Try again.",
       });
       return false;
     }
@@ -149,7 +149,7 @@ export class CompanyAccount {
     const session = this.#session;
     if (!session) return;
     if (session.verified.expiresAt <= this.#host.now()) {
-      this.#forget("La sessione è scaduta. Accedi di nuovo.");
+      this.#forget("Your session has expired. Sign in again.");
       return;
     }
     let response: Response;
@@ -167,7 +167,7 @@ export class CompanyAccount {
     }
     // The user signed out, or in again, while the server was answering.
     if (this.#session !== session) return;
-    if (response.status === 401) this.#forget("La sessione non è più valida. Accedi di nuovo.");
+    if (response.status === 401) this.#forget("Your session is no longer valid. Sign in again.");
     else if (next) this.#keep(next);
     else this.#showOffline(session);
   }
