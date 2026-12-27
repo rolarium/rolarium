@@ -4,11 +4,11 @@ import type { RoleLimits } from "./roleLimits.ts";
  * How the chat reaches Claude (company ADR 0009): each person's own sign-in, or the company's
  * gateway through a relay on this computer.
  */
-export type ClaudeAccess = "own-login" | ClaudeRelay;
+export type ClaudeAccess = "own-login" | Relay;
 
-export interface ClaudeRelay {
+export interface Relay {
   readonly url: string;
-  /** Lets only this person's Claude Code in, and not the other users of this computer. */
+  /** Lets only this person's agents in, and not the other users of this computer. */
   readonly key: string;
 }
 

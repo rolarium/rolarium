@@ -8,6 +8,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import { activeRoleLimits } from "../../../../org-policy/src/limitsFile.ts";
+import { refuseWriting, writingModel } from "../../../../org-policy/src/openCode.ts";
+import { guardSession } from "../../../../org-policy/src/openCodeGuard.ts";
 import { isProviderNativeImageAttachment } from "@t3tools/provider-core/server/attachmentPrompt";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as OpenCode2Server from "./OpenCode2Server.ts";
@@ -67,10 +70,16 @@ const runOnServer = Effect.fn("Opencode2TextGeneration.runOnServer")(function* (
   connection: OpenCode2Server.OpenCode2Connection,
   input: TextGenerationOperations.Request<Schema.Top>,
 ) {
-  const { resolveAttachmentPath } = yield* ProviderHost.ProviderHost;
+  const { resolveAttachmentPath, paths } = yield* ProviderHost.ProviderHost;
   const fileSystem = yield* FileSystem.FileSystem;
   const { client } = connection;
-  const parsed = OpenCodeRuntime.parseOpenCodeModelSlug(input.modelSelection.model);
+  const role = activeRoleLimits();
+  const refusal = role === undefined ? undefined : refuseWriting(input.operation);
+  if (refusal !== undefined) {
+    return yield* new TextGenerationError({ operation: input.operation, detail: refusal });
+  }
+  const model = writingModel(role, input.modelSelection.model);
+  const parsed = OpenCodeRuntime.parseOpenCodeModelSlug(model);
   if (parsed === null) {
     return yield* new TextGenerationError({
       operation: input.operation,
@@ -171,6 +180,10 @@ const runOnServer = Effect.fn("Opencode2TextGeneration.runOnServer")(function* (
         .remove({ sessionID: session.id })
         .pipe(Effect.timeout("5 seconds"), Effect.ignore({ log: true })),
     );
+    if (role) {
+      const policy = { role, cwd: input.cwd };
+      guardSession(session.id, { policy, model, attachmentsDir: paths.attachmentsDir });
+    }
     const images: Array<{ uri: string; name: string }> = [];
     // As in the adapter: an external server may not share T3's attachment directory, and
     // OpenCode rejects the whole prompt if an attached file is missing.

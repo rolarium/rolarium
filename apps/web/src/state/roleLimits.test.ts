@@ -9,6 +9,7 @@ const role: RoleLimits = {
   id: "sales",
   name: "Sales",
   providers: ["claudeAgent"],
+  models: [],
   tools: [],
   maxRuntimeMode: "approval-required",
 };
@@ -43,5 +44,42 @@ it("never widens an administrator's own policy", () => {
   expect(limited.managedPolicy).toMatchObject({
     lockedSettings: ["defaultRuntimeMode"],
     limits: { maxRuntimeMode: "auto-accept-edits", connect: false },
+  });
+});
+
+it("offers the role's models of other services, whatever OpenCode has listed", () => {
+  const openCode = {
+    instanceId: "opencode",
+    driver: "opencode",
+    enabled: true,
+    installed: true,
+    status: "warning",
+    auth: { status: "unknown" },
+    message: "It did not list any models yet.",
+    models: [{ slug: "personal/model" }],
+    workspaceSnapshots: [{ cwd: "/work", skills: [], models: [{ slug: "personal/model" }] }],
+  };
+  const withOpenCode = {
+    ...config,
+    providers: [...config.providers, openCode],
+  } as unknown as ServerConfig;
+  expect(enabled(limitConfig(withOpenCode, role))).toEqual(["claudeAgent"]);
+
+  const models = [{ id: "qwen", name: "Qwen", serviceId: "gpu", serviceName: "GPU" }];
+  const limited = limitConfig(withOpenCode, { ...role, providers: [], models });
+  expect(enabled(limited)).toEqual(["opencode"]);
+  const provider = limited.providers.find(({ driver }) => driver === "opencode");
+  expect(provider).toMatchObject({
+    status: "ready",
+    models: [{ slug: "rolegate/qwen", name: "Qwen", subProvider: "GPU" }],
+    workspaceSnapshots: [{ cwd: "/work" }],
+  });
+  expect(JSON.stringify(provider)).not.toContain("personal/model");
+
+  const off = { ...openCode, enabled: false, status: "disabled" };
+  const withOff = { ...config, providers: [off] } as unknown as ServerConfig;
+  expect(limitConfig(withOff, { ...role, models }).providers[0]).toMatchObject({
+    enabled: false,
+    status: "disabled",
   });
 });

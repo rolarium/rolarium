@@ -6,11 +6,11 @@ import * as NodeStream from "node:stream";
 import * as NodeStreamPromises from "node:stream/promises";
 import type * as NodeStreamWeb from "node:stream/web";
 
-import type { ClaudeRelay } from "@rolegate/policy/claude-access";
+import type { Relay } from "@rolegate/policy/claude-access";
+import { MODEL_KEY_HEADER } from "@rolegate/policy/opencode";
 
 /** What the company's gateway accepts. */
 const MAX_BODY = 32 * 1024 * 1024;
-const PATHS = new Set(["/v1/messages", "/v1/messages/count_tokens"]);
 const REQUEST_HEADERS = [
   "accept",
   "anthropic-beta",
@@ -20,8 +20,28 @@ const REQUEST_HEADERS = [
 ];
 const RESPONSE_HEADERS = ["content-type", "request-id", "retry-after", "x-should-retry"];
 
+/** The company's gateways: one for Claude, one for the models of other services. */
+export type Gateway = "claude" | "models";
+
+const GATEWAYS = {
+  claude: {
+    paths: ["/v1/messages", "/v1/messages/count_tokens"],
+    keyOf: ({ authorization }: NodeHttp.IncomingHttpHeaders) =>
+      authorization?.slice("Bearer ".length),
+    otherKey:
+      "Claude Code is not using the company's access. Remove ANTHROPIC_AUTH_TOKEN and apiKeyHelper from your Claude Code settings.",
+  },
+  models: {
+    paths: ["/v1/chat/completions"],
+    // OpenCode puts its own `Authorization` over the one our plugin sets.
+    keyOf: (headers: NodeHttp.IncomingHttpHeaders) => headers[MODEL_KEY_HEADER],
+    otherKey: "The company rules are not active in OpenCode. Restart the app.",
+  },
+} as const;
+
 /** Sends a request to the company's gateway as the signed-in person; null when nobody is. */
-export type ForwardToClaude = (
+export type Forward = (
+  gateway: Gateway,
   path: string,
   init: {
     readonly headers: Headers;
@@ -31,18 +51,19 @@ export type ForwardToClaude = (
 ) => Promise<Response | null>;
 
 /**
- * Where Claude Code sends its requests on this computer. The relay adds the company session, so
- * that Claude Code and the commands it runs never see it. It listens on this computer only, and
+ * Where agents send their requests on this computer. The relay adds the company session, so that
+ * they and the commands they run never see it. It listens on this computer only, and
  * answers only who has its key.
  */
-export async function startClaudeRelay(
-  forward: ForwardToClaude,
-): Promise<ClaudeRelay & { readonly close: () => void }> {
+export async function startRelay(
+  gateway: Gateway,
+  forward: Forward,
+): Promise<Relay & { readonly close: () => void }> {
   const key = NodeCrypto.randomBytes(32).toString("base64url");
   const server = NodeHttp.createServer((request, response) => {
-    void relay(request, response, key, forward).catch((error: unknown) => {
+    void relay(request, response, key, gateway, forward).catch((error: unknown) => {
       if (response.destroyed) return;
-      console.error("Claude request failed:", error);
+      console.error(`Request to the ${gateway} gateway failed:`, error);
       if (response.headersSent) response.destroy();
       else refuse(response, 502, "api_error", "The company server is not responding.");
     });
@@ -63,23 +84,36 @@ export async function startClaudeRelay(
   };
 }
 
+/** Starts both. One that fails leaves only its own models without an answer. */
+export async function startRelays(
+  forward: Forward,
+): Promise<(gateway: Gateway) => Relay | undefined> {
+  const start = (gateway: Gateway) =>
+    startRelay(gateway, forward).then(
+      ({ url, key }): Relay => ({ url, key }),
+      (error: unknown) => {
+        console.error(`The chat cannot use the ${gateway} gateway:`, error);
+        return undefined;
+      },
+    );
+  const [claude, models] = await Promise.all([start("claude"), start("models")]);
+  return (gateway) => (gateway === "claude" ? claude : models);
+}
+
 async function relay(
   request: NodeHttp.IncomingMessage,
   response: NodeHttp.ServerResponse,
   key: string,
-  forward: ForwardToClaude,
+  gateway: Gateway,
+  forward: Forward,
 ): Promise<void> {
   const path = request.url ?? "";
-  if (request.headers.authorization !== `Bearer ${key}`) {
-    refuse(
-      response,
-      403,
-      "permission_error",
-      "Claude Code is not using the company's access. Remove ANTHROPIC_AUTH_TOKEN and apiKeyHelper from your Claude Code settings.",
-    );
+  const { paths, keyOf, otherKey } = GATEWAYS[gateway];
+  if (keyOf(request.headers) !== key) {
+    refuse(response, 403, "permission_error", otherKey);
     return;
   }
-  if (request.method !== "POST" || !PATHS.has(path.split("?")[0]!)) {
+  if (request.method !== "POST" || !paths.some((allowed) => allowed === path.split("?")[0])) {
     refuse(response, 404, "not_found_error", "Not available through the company server.");
     return;
   }
@@ -102,14 +136,9 @@ async function relay(
   const stopped = new AbortController();
   response.once("close", () => stopped.abort());
   const body = new Uint8Array(Buffer.concat(chunks));
-  const answer = await forward(path, { headers, body, signal: stopped.signal });
+  const answer = await forward(gateway, path, { headers, body, signal: stopped.signal });
   if (!answer) {
-    refuse(
-      response,
-      403,
-      "permission_error",
-      "Sign in to Rolegate and choose a role to use Claude.",
-    );
+    refuse(response, 403, "permission_error", "Sign in to Rolegate and choose a role.");
     return;
   }
   const answerHeaders: Record<string, string> = {};
@@ -128,7 +157,7 @@ async function relay(
   );
 }
 
-/** In the form of the Claude API, so that Claude Code shows the message. */
+/** Both the Claude and the OpenAI API have `error.message`, so agents show it. */
 function refuse(
   response: NodeHttp.ServerResponse,
   status: number,

@@ -18,6 +18,7 @@ const role: RoleLimits = {
   id: "sales",
   name: "Sales",
   providers: ["claudeAgent"],
+  models: [],
   tools: [{ server: "crm", allow: ["search"] }],
   maxRuntimeMode: "auto-accept-edits",
 };

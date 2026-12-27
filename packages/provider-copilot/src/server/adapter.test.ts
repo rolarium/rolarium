@@ -674,6 +674,7 @@ describe("CopilotAdapter", () => {
             name: "Sales",
             instructions,
             providers: ["githubCopilot"],
+            models: [],
             tools: [{ server: "crm", allow }],
             maxRuntimeMode: "full-access" as const,
           });

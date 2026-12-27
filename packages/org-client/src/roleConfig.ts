@@ -59,4 +59,6 @@ export interface AssignedRole {
   readonly version: number;
   /** `unknown` until its `schema` is one this app can show. */
   readonly config: unknown;
+  /** The models of other services it includes. Absent from an older server. */
+  readonly models?: unknown;
 }

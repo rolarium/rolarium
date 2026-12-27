@@ -27,6 +27,10 @@
       "types": "./src/claudeTerminalThread.ts",
       "import": "./src/claudeTerminalThread.ts"
     },
+    "./opencode": {
+      "types": "./src/openCode.ts",
+      "import": "./src/openCode.ts"
+    },
     "./server-url": {
       "types": "./src/serverUrl.ts",
       "import": "./src/serverUrl.ts"

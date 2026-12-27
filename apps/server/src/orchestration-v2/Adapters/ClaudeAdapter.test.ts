@@ -1857,6 +1857,7 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
         name: "Sales",
         instructions,
         providers: ["claudeAgent"],
+        models: [],
         tools: [{ server: "crm", allow }],
         maxRuntimeMode: "approval-required" as const,
       });

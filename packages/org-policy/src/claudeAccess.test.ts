@@ -7,6 +7,7 @@ const role: RoleLimits = {
   id: "qa",
   name: "QA",
   providers: ["claudeAgent"],
+  models: [],
   tools: [],
   maxRuntimeMode: "approval-required",
 };

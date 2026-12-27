@@ -9,9 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 import { activeRoleLimits } from "@rolegate/policy/file";
 
-import { startClaudeRelay } from "./claudeRelay.ts";
 import { CompanyAccount } from "./CompanyAccount.ts";
 import { EngineAccount, startEngineAccount } from "./EngineAccount.ts";
+import { startRelay } from "./relay.ts";
 
 const QA = { id: "qa", name: "QA", version: 1, config: { schema: 1, name: "QA" } };
 const { privateKey, publicKey } = NodeCrypto.generateKeyPairSync("ed25519");
@@ -82,7 +82,7 @@ beforeEach(async () => {
       checks.push([request.headers["x-rolegate-role"], JSON.parse(body)]);
       return answerCheck(response);
     }
-    if (request.url?.startsWith("/gateway/claude/")) {
+    if (request.url?.startsWith("/gateway/")) {
       forwarded.push([request.url, request.headers["x-rolegate-role"], body]);
       return reply(200, { type: "message" });
     }
@@ -132,7 +132,7 @@ const start = (
     onLimits: (role, expiresAt) => {
       limits = { role, expiresAt };
     },
-    claudeRelay: () => RELAY,
+    relay: () => RELAY,
     now: () => now,
   });
 
@@ -314,7 +314,7 @@ describe("CompanyAccount", () => {
 
   it("sends the chat through the gateway as the active role, and only while signed in", async () => {
     const account = start();
-    const relay = await startClaudeRelay(account.forwardToClaude);
+    const relay = await startRelay("claude", account.forward);
     const ask = (path = "/v1/messages?beta=true", key = relay.key) =>
       fetch(`${relay.url}${path}`, {
         method: "POST",
@@ -338,6 +338,40 @@ describe("CompanyAccount", () => {
       expect((await ask()).status).toBe(403);
       await vi.waitFor(() => expect(account.state.status).toBe("signed-out"));
       expect(forwarded).toHaveLength(1);
+    } finally {
+      relay.close();
+    }
+  });
+
+  it("sends other models through their own gateway, only for who has the key of that relay", async () => {
+    const config = (models: ReadonlyArray<string>) => ({
+      schema: 1,
+      name: "Role",
+      agent: { providers: [], models },
+      tools: [],
+      policy: { maxRuntimeMode: "approval-required" },
+    });
+    const qwen = { id: "qwen", name: "Qwen", serviceId: "gpu", serviceName: "GPU" };
+    const chat = { id: "chat", name: "Chat", serviceId: "deepseek", serviceName: "DeepSeek" };
+    roles = [
+      { ...QA, config: config(["qwen"]), models: [qwen] } as typeof QA,
+      { ...QA, id: "sales", config: config(["qwen", "chat"]), models: [qwen, chat] } as typeof QA,
+    ];
+    const account = start();
+    account.setActiveRole("qa");
+    await account.signIn();
+    expect(limits?.role?.models).toEqual([qwen]);
+    // OpenCode starts once for all the roles.
+    expect(limits?.role?.openCode).toEqual({ relay: RELAY, models: [qwen, chat] });
+
+    const relay = await startRelay("models", account.forward);
+    const ask = (headers: Record<string, string>, path = "/v1/chat/completions") =>
+      fetch(`${relay.url}${path}`, { method: "POST", headers, body: "question" });
+    try {
+      expect((await ask({ Authorization: `Bearer ${relay.key}` })).status).toBe(403);
+      expect((await ask({ "x-rolegate-key": relay.key }, "/v1/messages")).status).toBe(404);
+      expect((await ask({ "x-rolegate-key": relay.key })).status).toBe(200);
+      expect(forwarded).toEqual([["/gateway/models/v1/chat/completions", "qa", "question"]]);
     } finally {
       relay.close();
     }

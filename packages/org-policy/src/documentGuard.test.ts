@@ -255,7 +255,7 @@ describe("the desktop app's endpoint", () => {
       expect(await checkDocument(document)).toEqual(blocked);
       writer.open(NodePath.join(base, "limits"));
       expect(await checkDocument(document)).toEqual(blocked);
-      const role = { id: "qa", name: "QA", providers: [], tools: [] };
+      const role = { id: "qa", name: "QA", providers: [], models: [], tools: [] };
       writer.write({ ...role, maxRuntimeMode: "auto" }, Number.MAX_SAFE_INTEGER);
       expect(await checkDocument(document)).toEqual(answer);
       endpoint.close();
