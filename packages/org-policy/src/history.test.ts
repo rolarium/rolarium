@@ -65,16 +65,16 @@ it("keeps history with its service, also inside OpenCode", () => {
   const answered = [{ type: "assistant_message", runId: "before" }];
   const history = (before: string, now: string, items: ReadonlyArray<object> = answered) =>
     move("opencode", "opencode", { runs: [run("before", before), run("now", now)], items });
-  expect(history("rolegate/qwen", "rolegate/small")).toBeUndefined();
-  expect(history("rolegate/qwen", "rolegate/chat")).toBeDefined();
+  expect(history("rolarium/qwen", "rolarium/small")).toBeUndefined();
+  expect(history("rolarium/qwen", "rolarium/chat")).toBeDefined();
   // A message refused because of its model reached nobody.
   const refused = [
     { type: "user_message", runId: "before" },
     { type: "error", runId: "before" },
   ];
-  expect(history("rolegate/chat", "rolegate/qwen", refused)).toBeUndefined();
+  expect(history("rolarium/chat", "rolarium/qwen", refused)).toBeUndefined();
   // A fork to another thread does not say which model receives it.
-  const fork = { runs: [run("before", "rolegate/qwen")], items: answered };
+  const fork = { runs: [run("before", "rolarium/qwen")], items: answered };
   expect(move("opencode", "opencode", fork)).toBeDefined();
 });
 

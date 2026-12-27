@@ -3,17 +3,17 @@
  * It decides nothing: it asks `openCodeGuard.ts`, and refuses whenever there is no answer.
  */
 export const OPENCODE_PLUGIN = `
-const URL_NAME = "ROLEGATE_GUARD_URL", KEY_NAME = "ROLEGATE_GUARD_KEY";
+const URL_NAME = "ROLARIUM_GUARD_URL", KEY_NAME = "ROLARIUM_GUARD_KEY";
 const FAILED = "The company rules could not be checked, so this stays blocked.";
 // OpenCode can load this file again. The commands of the agent must not inherit the key.
-const guard = (globalThis[Symbol.for("rolegate.guard")] ??= {
+const guard = (globalThis[Symbol.for("rolarium.guard")] ??= {
   url: process.env[URL_NAME], key: process.env[KEY_NAME], parents: new Map(), messages: new Map(),
 });
 delete process.env[URL_NAME];
 delete process.env[KEY_NAME];
 
 export default {
-  id: "rolegate.guard",
+  id: "rolarium.guard",
   async setup(ctx) {
     // A subagent has a session of its own, under the one of the conversation.
     const lineage = async (sessionID) => {
@@ -28,7 +28,7 @@ export default {
       try {
         const response = await fetch(guard.url, {
           method: "POST",
-          headers: { "x-rolegate-key": guard.key },
+          headers: { "x-rolarium-key": guard.key },
           body: JSON.stringify({ ...question, sessions: await lineage(sessionID) }),
           signal: AbortSignal.timeout(20000),
         });
@@ -44,7 +44,7 @@ export default {
       const { refusal, relay } = await ask(event.sessionID, { ask: "model", model: providerID + "/" + id });
       if (refusal || !relay) throw new Error(refusal || FAILED);
       event.baseURL = relay.url + "/v1";
-      event.headers["x-rolegate-key"] = relay.key;
+      event.headers["x-rolarium-key"] = relay.key;
     });
     await ctx.session.hook("prompt", async (event) => {
       const files = (event.prompt.files || []).map((file) => file.uri || "unknown");

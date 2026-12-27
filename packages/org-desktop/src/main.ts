@@ -75,13 +75,13 @@ export function startCompanyAccount(electron: MainElectron) {
         const relay = await startRelays(
           async (gateway, path, init) => (await ready)?.forward(gateway, path, init) ?? null,
         );
-        writeLimits(() => limits?.open(NodePath.join(folder, "rolegate-limits")));
+        writeLimits(() => limits?.open(NodePath.join(folder, "rolarium-limits")));
         return new CompanyAccount({
           serverUrl,
           // Electron's own fetch follows the computer's proxy and certificate settings.
           fetch: (url, init) => net.fetch(url, init),
           openExternal: (url) => shell.openExternal(url),
-          ...encryptedFile(electron, NodePath.join(folder, "rolegate-session")),
+          ...encryptedFile(electron, NodePath.join(folder, "rolarium-session")),
           onChange: (state) => {
             for (const window of BrowserWindow.getAllWindows()) {
               if (!window.isDestroyed()) window.webContents.send(Channels.CHANGED, state);

@@ -25,7 +25,7 @@ export type AccountState =
     };
 
 /** In a browser: `GET` reads, `POST` with a request changes. T3 Code's server answers both. */
-export const ACCOUNT_PATH = "/api/rolegate/account";
+export const ACCOUNT_PATH = "/api/rolarium/account";
 
 export type AccountRequest =
   | { readonly action: "sign-in" | "cancel-sign-in" | "sign-out" }
@@ -50,6 +50,6 @@ export interface AccountBridge {
 declare global {
   interface Window {
     /** Only in the desktop app. */
-    readonly rolegateAccount?: AccountBridge;
+    readonly rolariumAccount?: AccountBridge;
   }
 }

@@ -28,7 +28,7 @@ const desktop = vi.hoisted(() => {
       return () => {};
     },
   } satisfies AccountBridge;
-  Object.assign(window, { rolegateAccount: bridge });
+  Object.assign(window, { rolariumAccount: bridge });
   return { ...bridge, change: (state: AccountState) => listener(state) };
 });
 

@@ -4,7 +4,7 @@ import { startWebAccount, type WebAccountState } from "./webAccount";
 
 export type ClientAccount = WebAccountState | { readonly status: "loading" };
 
-const desktop = typeof window === "undefined" ? undefined : window.rolegateAccount;
+const desktop = typeof window === "undefined" ? undefined : window.rolariumAccount;
 const listeners = new Set<() => void>();
 let account: ClientAccount = { status: "loading" };
 

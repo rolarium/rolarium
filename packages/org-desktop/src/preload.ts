@@ -29,5 +29,5 @@ export function exposeCompanyAccount({ contextBridge, ipcRenderer }: PreloadElec
       };
     },
   };
-  contextBridge.exposeInMainWorld("rolegateAccount", bridge);
+  contextBridge.exposeInMainWorld("rolariumAccount", bridge);
 }

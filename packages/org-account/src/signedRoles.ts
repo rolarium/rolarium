@@ -2,7 +2,7 @@ import * as NodeCrypto from "node:crypto";
 
 import type { AccountUser } from "@rolarium/client/account";
 
-const TYPE = "rolegate-roles+jwt";
+const TYPE = "rolarium-roles+jwt";
 
 export interface VerifiedRoles {
   readonly user: AccountUser;

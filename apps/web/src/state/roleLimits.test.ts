@@ -72,7 +72,7 @@ it("offers the role's models of other services, whatever OpenCode has listed", (
   const provider = limited.providers.find(({ driver }) => driver === "opencode");
   expect(provider).toMatchObject({
     status: "ready",
-    models: [{ slug: "rolegate/qwen", name: "Qwen", subProvider: "GPU" }],
+    models: [{ slug: "rolarium/qwen", name: "Qwen", subProvider: "GPU" }],
     workspaceSnapshots: [{ cwd: "/work" }],
   });
   expect(JSON.stringify(provider)).not.toContain("personal/model");

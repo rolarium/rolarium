@@ -44,7 +44,7 @@ let active: RoleLimits | null;
 let checks: Array<DocumentCheck>;
 
 beforeAll(async () => {
-  project = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rolegate-")));
+  project = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rolarium-")));
   NodeFS.mkdirSync(NodePath.join(project, "docs"));
   NodeFS.writeFileSync(NodePath.join(project, "docs/pay.csv"), "salaries");
 });
@@ -69,10 +69,10 @@ const turn = (model: string, previous?: string) => ({
   previous,
   attachmentsDir: NodePath.join(project, "attachments"),
 });
-const ask = async (question: object, key = environment.ROLEGATE_GUARD_KEY!) => {
-  const response = await fetch(environment.ROLEGATE_GUARD_URL!, {
+const ask = async (question: object, key = environment.ROLARIUM_GUARD_KEY!) => {
+  const response = await fetch(environment.ROLARIUM_GUARD_URL!, {
     method: "POST",
-    headers: { "x-rolegate-key": key },
+    headers: { "x-rolarium-key": key },
     body: JSON.stringify(question),
   });
   return response.ok ? response.json() : response.status;
@@ -102,7 +102,7 @@ it("starts OpenCode with our plugin only, and with nothing that reaches a model"
   const content = environment.OPENCODE_CONFIG_CONTENT!;
   const { plugins, providers } = JSON.parse(content);
   expect(NodeFS.readdirSync(plugins[0]).toSorted()).toEqual(["index.js", "package.json"]);
-  expect(Object.keys(providers.rolegate.models)).toEqual(["qwen", "small", "chat"]);
+  expect(Object.keys(providers.rolarium.models)).toEqual(["qwen", "small", "chat"]);
   expect(content).not.toContain(relay.key);
   expect(content).not.toContain(relay.url);
 });
@@ -118,11 +118,11 @@ it("changes nothing without a company server", async () => {
 
 it("gives the model's address only to a conversation under a role, and its subagents", async () => {
   const model = (id: string, ...sessions: ReadonlyArray<string>) =>
-    ask({ ask: "model", model: `rolegate/${id}`, sessions });
+    ask({ ask: "model", model: `rolarium/${id}`, sessions });
   expect(await model("qwen", "s1")).toMatchObject({
     refusal: expect.stringContaining("no active role"),
   });
-  expect(guardSession("s1", turn("rolegate/qwen"))).toBeUndefined();
+  expect(guardSession("s1", turn("rolarium/qwen"))).toBeUndefined();
   expect(await model("qwen", "s1")).toEqual({ relay });
   expect(await model("small", "child", "s1")).toEqual({ relay });
   // The documents of this conversation are allowed for its service, not for another.
@@ -130,25 +130,25 @@ it("gives the model's address only to a conversation under a role, and its subag
   expect(await ask({ ask: "model", model: "openai/gpt", sessions: ["s1"] })).toMatchObject({
     refusal: expect.any(String),
   });
-  expect(await ask({ ask: "model", model: "rolegate/qwen", sessions: ["s1"] }, "wrong")).toBe(403);
+  expect(await ask({ ask: "model", model: "rolarium/qwen", sessions: ["s1"] }, "wrong")).toBe(403);
   active = null;
   expect(await model("qwen", "s1")).toMatchObject({ refusal: expect.stringContaining("Sign in") });
 });
 
 it("keeps a conversation with the service it started with", async () => {
-  expect(guardSession("s2", turn("rolegate/qwen", "rolegate/qwen"))).toBeUndefined();
-  expect(guardSession("s2", turn("rolegate/small", "rolegate/qwen"))).toBeUndefined();
-  expect(guardSession("s2", turn("rolegate/chat", "rolegate/small"))).toContain("start a new one");
+  expect(guardSession("s2", turn("rolarium/qwen", "rolarium/qwen"))).toBeUndefined();
+  expect(guardSession("s2", turn("rolarium/small", "rolarium/qwen"))).toBeUndefined();
+  expect(guardSession("s2", turn("rolarium/chat", "rolarium/small"))).toContain("start a new one");
   // Refused, the conversation has no role any more.
-  expect(await ask({ ask: "model", model: "rolegate/chat", sessions: ["s2"] })).toMatchObject({
+  expect(await ask({ ask: "model", model: "rolarium/chat", sessions: ["s2"] })).toMatchObject({
     refusal: expect.any(String),
   });
-  expect(guardSession("s2", turn("rolegate/qwen", "openai/gpt"))).toContain("another service");
-  expect(guardSession("s2", turn("rolegate/removed"))).toContain("does not include this model");
+  expect(guardSession("s2", turn("rolarium/qwen", "openai/gpt"))).toContain("another service");
+  expect(guardSession("s2", turn("rolarium/removed"))).toContain("does not include this model");
 });
 
 it("checks documents for the service that would receive them", async () => {
-  guardSession("s3", turn("rolegate/qwen"));
+  guardSession("s3", turn("rolarium/qwen"));
   const input = (tool: string, value: unknown) =>
     ask({ ask: "input", tool, input: value, sessions: ["s3"] });
   for (const [tool, value] of [
@@ -182,8 +182,8 @@ it.each([
 });
 
 it("writes short texts with a model of the role, and knows when the list has changed", () => {
-  expect(writingModel(role, "openai/gpt")).toBe("rolegate/qwen");
-  expect(writingModel(role, "rolegate/chat")).toBe("rolegate/chat");
+  expect(writingModel(role, "openai/gpt")).toBe("rolarium/qwen");
+  expect(writingModel(role, "rolarium/chat")).toBe("rolarium/chat");
   expect(refuseWriting("generateThreadTitle")).toBeUndefined();
   expect(refuseWriting("generateCommitMessage")).toContain("file changes");
   const before = openCodeCatalog();

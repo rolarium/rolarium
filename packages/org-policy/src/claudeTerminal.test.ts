@@ -54,7 +54,7 @@ const use = async (tool: string, input: object, mode = "default") => {
 };
 
 beforeEach(() => {
-  base = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rolegate-")));
+  base = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rolarium-")));
   role = sales;
   session = { roleId: "sales", cwd: base, home: NodePath.join(base, "home") };
   write("secret plan.csv", "secret");

@@ -295,7 +295,7 @@ function restoreWrapper(wrapper: Wrapper) {
 }
 
 async function listen() {
-  const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rolegate-claude-"));
+  const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rolarium-claude-"));
   const server = NodeHttp.createServer(async (request, response) => {
     const [, key = "", kind] = (request.url ?? "").split("/");
     const session = sessions.get(key);

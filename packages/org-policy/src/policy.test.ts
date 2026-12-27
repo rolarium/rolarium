@@ -90,7 +90,7 @@ describe("limits file", () => {
   let environment: NodeJS.ProcessEnv;
 
   beforeEach(() => {
-    folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rolegate-limits-"));
+    folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rolarium-limits-"));
     path = NodePath.join(folder, "limits");
     environment = {};
   });
@@ -100,7 +100,7 @@ describe("limits file", () => {
     const read = createLimitsReader(environment);
     expect(read()).toBeUndefined();
     // Nothing starts before someone signs in, here or in the desktop app.
-    expect(createLimitsReader({ ROLEGATE_SERVER_URL: "https://rolegate.example" })()).toBeNull();
+    expect(createLimitsReader({ ROLARIUM_SERVER_URL: "https://rolarium.example" })()).toBeNull();
     const writer = new LimitsWriter(environment);
     expect(read()).toBeNull();
     writer.open(path);

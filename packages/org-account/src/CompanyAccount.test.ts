@@ -17,7 +17,7 @@ const QA = { id: "qa", name: "QA", version: 1, config: { schema: 1, name: "QA" }
 const { privateKey, publicKey } = NodeCrypto.generateKeyPairSync("ed25519");
 const rolesKey = publicKey.export({ format: "der", type: "spki" }).toString("base64url");
 
-function sign(payload: unknown, key = privateKey, typ = "rolegate-roles+jwt"): string {
+function sign(payload: unknown, key = privateKey, typ = "rolarium-roles+jwt"): string {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const content = `${encode({ alg: "EdDSA", typ })}.${encode(payload)}`;
   return `${content}.${NodeCrypto.sign(null, Buffer.from(content), key).toString("base64url")}`;
@@ -79,11 +79,11 @@ beforeEach(async () => {
       return reply(200);
     }
     if (request.url === "/api/documents/check") {
-      checks.push([request.headers["x-rolegate-role"], JSON.parse(body)]);
+      checks.push([request.headers["x-rolarium-role"], JSON.parse(body)]);
       return answerCheck(response);
     }
     if (request.url?.startsWith("/gateway/")) {
-      forwarded.push([request.url, request.headers["x-rolegate-role"], body]);
+      forwarded.push([request.url, request.headers["x-rolarium-role"], body]);
       return reply(200, { type: "message" });
     }
     if (request.url !== "/api/me/signed-roles") return reply(404);
@@ -382,8 +382,8 @@ describe("CompanyAccount", () => {
       fetch(`${relay.url}${path}`, { method: "POST", headers, body: "question" });
     try {
       expect((await ask({ Authorization: `Bearer ${relay.key}` })).status).toBe(403);
-      expect((await ask({ "x-rolegate-key": relay.key }, "/v1/messages")).status).toBe(404);
-      expect((await ask({ "x-rolegate-key": relay.key })).status).toBe(200);
+      expect((await ask({ "x-rolarium-key": relay.key }, "/v1/messages")).status).toBe(404);
+      expect((await ask({ "x-rolarium-key": relay.key })).status).toBe(200);
       expect(forwarded).toEqual([["/gateway/models/v1/chat/completions", "qa", "question"]]);
     } finally {
       relay.close();
@@ -556,9 +556,9 @@ describe("EngineAccount", () => {
   });
 
   it("stays out of the way without a company server or under the desktop app", () => {
-    const url = "https://rolegate.example";
+    const url = "https://rolarium.example";
     expect(startEngineAccount({})).toBeNull();
-    expect(startEngineAccount({ ROLEGATE_SERVER_URL: url, ROLEGATE_LIMITS_KEY: "k" })).toBeNull();
-    expect(() => startEngineAccount({ ROLEGATE_SERVER_URL: "http://rolegate.example" })).toThrow();
+    expect(startEngineAccount({ ROLARIUM_SERVER_URL: url, ROLARIUM_LIMITS_KEY: "k" })).toBeNull();
+    expect(() => startEngineAccount({ ROLARIUM_SERVER_URL: "http://rolarium.example" })).toThrow();
   });
 });
