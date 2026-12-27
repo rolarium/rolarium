@@ -35,7 +35,7 @@ export function limitConfig(config: ServerConfig, role: RoleLimits | null): Serv
   const managedPolicy: ManagedPolicySummary = {
     lockedSettings: [],
     ...policy,
-    organization: `Rolegate (${role.name})`,
+    organization: `Rolarium (${role.name})`,
     limits: { ...policy?.limits, maxRuntimeMode },
   };
   // New conversations start in the default mode.

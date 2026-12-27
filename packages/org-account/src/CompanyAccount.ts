@@ -129,7 +129,7 @@ export class CompanyAccount {
     } catch (error) {
       if (this.#login !== login) return false;
       this.#login = null;
-      console.error("Rolegate sign-in failed:", error);
+      console.error("Rolarium sign-in failed:", error);
       this.#setState({
         status: "signed-out",
         message: timeout.aborted ? "Sign-in expired. Try again." : "Sign-in failed. Try again.",

@@ -6,9 +6,9 @@ import * as NodeFS from "node:fs";
  * It wins over the environment, which they can.
  */
 const MANAGED_FILES: Partial<Record<NodeJS.Platform, string>> = {
-  darwin: "/Library/Application Support/Rolegate/config.json",
-  linux: "/etc/rolegate/config.json",
-  win32: "C:\\Program Files\\Rolegate\\config.json",
+  darwin: "/Library/Application Support/Rolarium/config.json",
+  linux: "/etc/rolarium/config.json",
+  win32: "C:\\Program Files\\Rolarium\\config.json",
 };
 
 /** Undefined without a company server. A file that cannot be read gives a value no one accepts. */

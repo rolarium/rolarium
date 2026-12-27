@@ -166,11 +166,11 @@ function encryptedFile({ safeStorage }: MainElectron, path: string) {
         NodeFS.rmSync(path, { force: true });
         if (value !== null) {
           console.warn(
-            "Encryption not available: the Rolegate session lasts until the app closes.",
+            "Encryption not available: the Rolarium session lasts until the app closes.",
           );
         }
       } catch (error) {
-        console.error("Rolegate session not saved:", error);
+        console.error("Rolarium session not saved:", error);
       }
     },
   };

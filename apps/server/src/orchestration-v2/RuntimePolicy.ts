@@ -135,7 +135,7 @@ export const applyRoleLimits = Effect.fn("RuntimePolicyV2.applyRoleLimits")(func
   const { role, threadId, driver, policy } = input;
   const refuse = (detail: string) => new RuntimePolicyRoleError({ threadId, detail });
   if (role === null) {
-    return yield* refuse("No active role. Sign in to Rolegate and choose a role.");
+    return yield* refuse("No active role. Sign in to Rolarium and choose a role.");
   }
   if (driver === undefined || !allowsProvider(role, driver)) {
     return yield* refuse(`The ${role.name} role does not allow this agent. Choose another one.`);
