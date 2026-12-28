@@ -31,7 +31,7 @@ export function messageOf({ status, body }: WorkflowAnswer): string {
   }
 }
 
-/** Why an approved document was not published, and who can do something about it. */
+/** Why something approved was not published, and who can do something about it. */
 export function publishingProblem(problem: string): string {
   switch (problem) {
     case "title_taken":
@@ -48,6 +48,10 @@ export function publishingProblem(problem: string): string {
       return "The connection is not set up on the server. Ask your admin.";
     case "too_large":
       return "It is too large for that place.";
+    case "access_denied":
+      return "The connection's key was refused: it may have expired or lack a permission. Ask your admin.";
+    case "refused":
+      return "It was not accepted there: that place may require more information than this workflow gives. Ask your admin.";
     default:
       return "The place did not answer. Try again later.";
   }

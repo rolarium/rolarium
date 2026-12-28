@@ -54,7 +54,9 @@ interface Task {
   readonly ownWork: boolean;
   /** What the server publishes after the approval. */
   readonly previews: ReadonlyArray<{
-    /** Null for the complete document. */
+    /** One of the tasks to create, and not a document. */
+    readonly task: boolean;
+    /** Null when it is complete. */
     readonly view: string | null;
     readonly place: string;
     readonly title: string;
@@ -81,6 +83,7 @@ interface RunStep {
 interface Publication {
   readonly position: number;
   readonly step: string;
+  readonly task: boolean;
   readonly view: string | null;
   /** Null when there was none. */
   readonly place: string | null;
@@ -408,15 +411,21 @@ function TaskCard({
 }
 
 function Previews({ previews }: Pick<Task, "previews">) {
+  const heading = previews.every(({ task }) => task)
+    ? "Tasks created after approval"
+    : "Published after approval";
   return (
-    <section aria-label="Published after approval" className="flex flex-col gap-2 text-sm">
-      <h4 className="font-medium">Published after approval</h4>
-      {previews.map(({ view, place, title, markdown }) => (
-        <details key={`${place}/${view}`} className="rounded-md border border-border px-3 py-2">
+    <section aria-label={heading} className="flex flex-col gap-2 text-sm">
+      <h4 className="font-medium">{heading}</h4>
+      {previews.map(({ task, view, place, title, markdown }) => (
+        <details
+          key={`${place}/${view}/${title}`}
+          className="rounded-md border border-border px-3 py-2"
+        >
           <summary className="cursor-default rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {viewName(view)} <span className="text-muted-foreground">· {place}</span>
+            {task ? title : viewName(view)} <span className="text-muted-foreground">· {place}</span>
           </summary>
-          <p className="mt-3 font-medium">{title}</p>
+          {task ? null : <p className="mt-3 font-medium">{title}</p>}
           <p className="mt-1 max-h-80 overflow-y-auto whitespace-pre-wrap">{markdown}</p>
         </details>
       ))}
@@ -603,7 +612,10 @@ function RunRow({
         <ol className="flex flex-col gap-3">
           {entriesOf(details).map((entry) =>
             "step" in entry ? (
-              <PublicationItem key={`${entry.position}/${entry.view}`} publication={entry} />
+              <PublicationItem
+                key={`${entry.position}/${entry.view}/${entry.document}`}
+                publication={entry}
+              />
             ) : (
               <li key={entry.position}>
                 {entry.title}{" "}
@@ -663,13 +675,13 @@ const entriesOf = (details: RunDetails | undefined): ReadonlyArray<RunStep | Pub
   );
 
 function PublicationItem({ publication }: { readonly publication: Publication }) {
-  const { step, view, place, problem, title, url, document } = publication;
+  const { step, task, view, place, problem, title, url, document } = publication;
   return (
     <li>
       {step}{" "}
       <span className="text-muted-foreground">
-        · {problem === null ? "Published" : "Not published"} ·{" "}
-        {[viewName(view), place].filter(Boolean).join(" · ")}
+        · {problem !== null ? "Not published" : task ? "Created" : "Published"} ·{" "}
+        {[task ? "" : viewName(view), place].filter(Boolean).join(" · ")}
       </span>
       {problem === null ? (
         <p className="mt-1">
@@ -684,7 +696,10 @@ function PublicationItem({ publication }: { readonly publication: Publication })
           )}
         </p>
       ) : (
-        <ErrorText>{publishingProblem(problem)}</ErrorText>
+        <ErrorText>
+          {title ? `“${title}”: ` : ""}
+          {publishingProblem(problem)}
+        </ErrorText>
       )}
     </li>
   );
