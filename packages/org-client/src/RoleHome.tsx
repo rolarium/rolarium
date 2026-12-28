@@ -4,7 +4,8 @@ import { useState } from "react";
 
 import { useActiveRole } from "./activeRole";
 import { BackButton, ErrorText, Fields, isIncomplete, PRIMARY_CLASS } from "./form";
-import type { Block, ButtonRun, RoleButton } from "./roleConfig";
+import { NewTask } from "./NewTask";
+import type { Block, PromptRun, RoleButton } from "./roleConfig";
 import {
   buildPrompt,
   canRun,
@@ -36,7 +37,12 @@ export function RoleHome({
           <WorkflowTasks key={role.id} role={role} title={screen.label} onOpenStep={onOpenStep} />
         ) : screen?.content ? (
           // Another role or screen starts from its own list.
-          <BlocksScreen key={`${role.id}/${screen.id}`} role={role} {...screen.content} />
+          <BlocksScreen
+            key={`${role.id}/${screen.id}`}
+            role={role}
+            onOpenStep={onOpenStep}
+            {...screen.content}
+          />
         ) : (
           <p className="text-sm text-muted-foreground">
             This role has no pages here. Use the screens on the left.
@@ -51,8 +57,10 @@ function BlocksScreen({
   role,
   title,
   blocks,
+  onOpenStep,
 }: {
   readonly role: Role;
+  readonly onOpenStep: (step: StepToOpen) => Promise<boolean>;
   readonly title: string;
   readonly blocks: ReadonlyArray<Block>;
 }) {
@@ -64,14 +72,30 @@ function BlocksScreen({
   if (open) {
     const { run } = open;
     const onBack = () => setOpenId(null);
-    return run.type === "workflow" ? (
-      <StartWorkflow role={role} button={open} workflowId={run.workflow} onBack={onBack} />
-    ) : (
-      <ButtonForm key={open.id} button={open} run={run} onBack={onBack} />
-    );
+    switch (run.type) {
+      case "workflow":
+        return (
+          <StartWorkflow role={role} button={open} workflowId={run.workflow} onBack={onBack} />
+        );
+      case "task":
+        return (
+          <NewTask
+            role={role}
+            button={open}
+            templateId={run.template}
+            onBack={onBack}
+            onOpenStep={onOpenStep}
+          />
+        );
+      default:
+        return <ButtonForm key={open.id} button={open} run={run} onBack={onBack} />;
+    }
   }
   const start = ({ id, fields, run }: RoleButton) => {
-    const prompt = run.type === "workflow" || fields.length > 0 ? null : buildPrompt(run, {});
+    const prompt =
+      run.type === "workflow" || run.type === "task" || fields.length > 0
+        ? null
+        : buildPrompt(run, {});
     if (prompt !== null && prompt.length <= MAX_PROMPT_LENGTH) {
       router.history.push(draftHref(prompt));
     } else setOpenId(id);
@@ -133,7 +157,7 @@ function ButtonForm({
   onBack,
 }: {
   readonly button: RoleButton;
-  readonly run: Exclude<ButtonRun, { readonly type: "workflow" }>;
+  readonly run: PromptRun;
   readonly onBack: () => void;
 }) {
   const router = useRouter();

@@ -3,7 +3,7 @@ import { readRoleLimits, type RoleLimits } from "@rolarium/policy";
 import type {
   AssignedRole,
   Block,
-  ButtonRun,
+  PromptRun,
   RoleButton,
   RoleConfig,
   ScreenConfig,
@@ -128,13 +128,10 @@ export const MAX_PROMPT_LENGTH = 8_000;
 
 /** False for a kind of button that only newer apps know. */
 export const canRun = ({ run }: RoleButton): boolean =>
-  ["prompt", "skill", "tool", "workflow"].includes(run.type);
+  ["prompt", "skill", "tool", "workflow", "task"].includes(run.type);
 
 /** These buttons end in a draft for the agent, which the user reviews before sending. */
-export function buildPrompt(
-  run: Exclude<ButtonRun, { readonly type: "workflow" }>,
-  values: Readonly<Record<string, string>>,
-): string {
+export function buildPrompt(run: PromptRun, values: Readonly<Record<string, string>>): string {
   const fill = (template: string) =>
     template.replace(/\{\{(\w+)\}\}/g, (_match, id: string) => (values[id] ?? "").trim());
   switch (run.type) {

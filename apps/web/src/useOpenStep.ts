@@ -15,9 +15,9 @@ import { newThreadId } from "./lib/utils";
 import { readThreadShells } from "./state/entities";
 
 const FIRST_PROMPT = (title: string) =>
-  `Help me with "${title}". Read the step with the read_task tool of rolarium-project, then start.`;
+  `Help me with "${title}". Read it with the read_task tool of rolarium-project, then start.`;
 const AGAIN_PROMPT = (title: string) =>
-  `"${title}" was sent back. Read the step again with the read_task tool of rolarium-project, and help me answer the comment.`;
+  `"${title}" was sent back. Read it again with the read_task tool of rolarium-project, and help me answer the comment.`;
 
 /**
  * Opens the conversation about a workflow step: the one that exists, or a new one outside any code

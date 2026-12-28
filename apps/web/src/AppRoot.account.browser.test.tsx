@@ -390,6 +390,117 @@ it("starts a workflow from a button and answers the steps that wait", async () =
   ]);
 });
 
+it("writes a task from a button and creates it with one confirmation", async () => {
+  const openStep = vi.fn(async () => false);
+  const root = createRootRoute({ component: Outlet });
+  const org = createRoute({
+    getParentRoute: () => root,
+    path: "/org",
+    component: () => <RoleHome onOpenStep={openStep} />,
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([org]),
+    history: createMemoryHistory({ initialEntries: ["/org"] }),
+  });
+  const openedAt = "2026-12-28T08:00:00Z";
+  const preview = { place: "Jira · Shop", title: "Charged twice", markdown: "The public part" };
+  const creation = { created: null as object | null, uncertain: false, preview };
+  const step = { ...EMPTY_STEP, missing: ["title"] as ReadonlyArray<string>, creation };
+  let answers = ["access_denied", "unreachable"];
+  const calls: Array<WorkflowCall> = [];
+  desktop.callWorkflows.mockImplementation(async (call) => {
+    if (call.call === "conversation") return { status: 200, body: structuredClone(step) };
+    if (call.call === "task-templates") {
+      const projects = [
+        { id: "p1", name: "Shop" },
+        { id: "p2", name: "Vault" },
+      ];
+      const templates = [{ id: "defect", name: "Defect" }];
+      const old = { step: "task", project: "Shop", title: null, openedAt };
+      const drafts = [
+        { ...old, id: "d1", template: "defect", title: "Charged twice" },
+        { ...old, id: "d2", template: "issue" },
+      ];
+      return { status: 200, body: { templates, projects, drafts } };
+    }
+    if (call.call === "draft") {
+      Object.assign(step, { draft: call.content, draftVersion: step.draftVersion + 1 });
+      step.missing = call.content.startsWith("# ") ? [] : ["title"];
+      return { status: 200, body: { version: step.draftVersion, missing: step.missing } };
+    }
+    if (call.call !== "new-task" && call.call !== "create-task") {
+      return { status: 200, body: { tasks: [], more: false } };
+    }
+    calls.push(call);
+    if (call.call === "new-task") {
+      return { status: 201, body: { id: "d1", step: "task", openedAt } };
+    }
+    const [problem, ...others] = answers;
+    answers = others;
+    if (problem) {
+      creation.uncertain = problem === "unreachable";
+      return { status: 422, body: { error: "not_created", problem } };
+    }
+    const url = "https://jira.example/SHOP-1";
+    creation.created = { id: "SHOP-1", title: "Charged twice", url, place: preview.place };
+    return { status: 201, body: creation.created };
+  });
+  const run = { type: "task", template: "defect" };
+  const buttons = [{ id: "report", label: "Report a defect", fields: [], run }];
+  const blocks = [{ type: "buttons", buttons }];
+  const home = { id: "home", label: "Home", icon: "home", type: "blocks", title: "Home", blocks };
+  const role = assigned("po");
+  desktop.change({
+    ...signedIn("po"),
+    user: {
+      name: "Ada",
+      email: null,
+      roles: [{ ...role, config: { ...role.config, screens: [home] } }],
+    },
+  } as AccountState);
+  await using _screen = await render(<AppRoot router={router as unknown as AppRouter} />);
+
+  await page.getByRole("button", { name: "Report a defect" }).click();
+  await expect.element(page.getByRole("button", { name: "Write it here" })).toBeDisabled();
+  await page.getByRole("combobox", { name: "Project" }).selectOptions("Vault");
+  await page.getByRole("button", { name: "Write it with the agent" }).click();
+  await expect.element(page.getByText("The chat did not open. Try again.")).toBeVisible();
+  expect(openStep).toHaveBeenCalledWith({
+    run: "d1",
+    step: "task",
+    title: "New: Defect",
+    openedAt,
+  });
+  await page.getByRole("button", { name: "Write it here" }).click();
+  // Whoever goes back finds it again.
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: "Report a defect" }).click();
+  await expect.element(page.getByText("Untitled")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: /^Charged twice/ }).click();
+
+  const create = page.getByRole("button", { name: "Create the task" });
+  await expect.element(create).toBeDisabled();
+  await page.getByRole("textbox", { name: "Draft" }).fill("# Charged twice");
+  await page.getByText(/^What others will see/).click();
+  await expect.element(page.getByText("The public part")).toBeVisible();
+  await create.click();
+  await expect.element(page.getByText(/^The connection's key was refused/)).toBeVisible();
+  await create.click();
+  await expect.element(page.getByText(/^The place did not answer/)).toBeVisible();
+  await expect.element(page.getByRole("textbox", { name: "Draft" })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Try again" }).click();
+  const link = page.getByRole("link", { name: "Charged twice" });
+  await expect.element(link).toHaveAttribute("href", "https://jira.example/SHOP-1");
+  const confirm = { role: "po", call: "create-task", run: "d1", version: 1 };
+  // One draft, even after the chat did not open.
+  expect(calls).toEqual([
+    { role: "po", call: "new-task", template: "defect", project: "p2" },
+    confirm,
+    confirm,
+    confirm,
+  ]);
+});
+
 it("shows the draft next to its conversation, and loses nobody's changes", async () => {
   const thread = "rolarium-0f8fad5b-d9cb-469f-a165-70867728950e-draft-00000000";
   const root = createRootRoute({ component: Outlet });

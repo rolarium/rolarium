@@ -27,7 +27,7 @@ interface Startable {
   readonly fields: ReadonlyArray<ButtonField>;
 }
 
-interface ProjectChoice {
+export interface ProjectChoice {
   readonly id: string;
   readonly name: string;
 }
@@ -122,7 +122,7 @@ const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyl
 const formatDate = (value: string) => dateFormat.format(new Date(value));
 
 /** Asks as the role shown, now, every few seconds and when the window comes back in front. */
-function usePolled<T>(role: string, call: "list" | "tasks" | "runs") {
+export function usePolled<T>(role: string, call: "list" | "tasks" | "runs" | "task-templates") {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<string>();
   /** An answer to an older question must not undo a newer one. */
@@ -149,6 +149,39 @@ function usePolled<T>(role: string, call: "list" | "tasks" | "runs") {
     };
   }, [reload]);
   return { data, error, reload };
+}
+
+/** Nothing to choose for someone who is in one project. */
+export function ProjectField({
+  projects,
+  value,
+  onChange,
+}: {
+  readonly projects: ReadonlyArray<ProjectChoice>;
+  readonly value: string;
+  readonly onChange: (id: string) => void;
+}) {
+  if (projects.length <= 1) return null;
+  return (
+    <label className="flex flex-col gap-1.5 text-sm font-medium">
+      Project
+      <select
+        required
+        className={FIELD_CLASS}
+        value={value}
+        onChange={(event) => onChange(event.currentTarget.value)}
+      >
+        <option value="" disabled>
+          Choose a project
+        </option>
+        {projects.map(({ id, name }) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 }
 
 /** What a button that starts a workflow opens. */
@@ -237,26 +270,7 @@ export function StartWorkflow({
         </>
       ) : workflow ? (
         <>
-          {projects.length > 1 ? (
-            <label className="flex flex-col gap-1.5 text-sm font-medium">
-              Project
-              <select
-                required
-                className={FIELD_CLASS}
-                value={chosen?.id ?? ""}
-                onChange={(event) => setProject(event.currentTarget.value)}
-              >
-                <option value="" disabled>
-                  Choose a project
-                </option>
-                {projects.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
+          <ProjectField projects={projects} value={chosen?.id ?? ""} onChange={setProject} />
           <Fields
             fields={fields}
             values={values}

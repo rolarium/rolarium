@@ -165,3 +165,11 @@ it("looks for work that is already in the backlog", async () => {
   answers.read = { status: 200, body: { ...task, tasks: true } };
   expect((await use("read_task")).text).toContain("has a backlog");
 });
+
+it("leaves the creation of a task to the person", async () => {
+  answers.read = { status: 200, body: { ...task, title: "New: Defect", workflow: null } };
+  const { text } = await use("read_task");
+  expect(text).toContain('"New: Defect", project');
+  expect(text).toContain("You cannot create the task");
+  expect(text).not.toContain("hand in");
+});

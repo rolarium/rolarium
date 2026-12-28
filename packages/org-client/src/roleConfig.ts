@@ -52,7 +52,12 @@ export type ButtonRun =
       readonly arguments: Readonly<Record<string, string>>;
     }
   /** The fields to fill in are the workflow's own. */
-  | { readonly type: "workflow"; readonly workflow: string };
+  | { readonly type: "workflow"; readonly workflow: string }
+  /** Writes a task from a template of the company, and creates it. It has no fields. */
+  | { readonly type: "task"; readonly template: string };
+
+/** Those that end in a draft for the agent. */
+export type PromptRun = Exclude<ButtonRun, { readonly type: "workflow" | "task" }>;
 
 /** A role assigned to the signed-in user. */
 export interface AssignedRole {
