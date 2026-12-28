@@ -61,6 +61,7 @@ beforeEach(() => {
   write("index.ts", "export {};");
   write("home/shell-snapshots/snapshot-zsh-x.sh", "");
   setActiveAccount({
+    callConversation: async () => ({ status: 0, body: null }),
     limits: () => role,
     checkDocument: async ({ kind }) => ({
       decision: kind === "project" ? "allow" : "block",

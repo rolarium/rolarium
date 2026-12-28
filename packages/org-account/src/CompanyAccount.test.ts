@@ -556,6 +556,35 @@ describe("callWorkflows", () => {
     online = false;
     expect(await account.callWorkflows(list)).toEqual({ status: 0, body: null });
   });
+
+  it("answers an agent about its step as the active role", async () => {
+    const account = start();
+    const about = { run: "r-1", step: "draft" };
+    const read = { ...about, call: "read" as const };
+    expect(await account.callConversation(read)).toEqual({ status: 0, body: null });
+    await account.signIn();
+    account.setActiveRole("qa");
+    requests = [];
+    const destination = "claudeAgent" as const;
+    await account.callConversation(read);
+    await account.callConversation({ ...about, call: "search", search: "a&b=c", destination });
+    await account.callConversation({ ...about, call: "document", id: "../x", destination });
+    await account.callConversation({ ...about, call: "save", basedOn: 0, content: "x" });
+    await account.callWorkflows({ ...about, call: "conversation", role: "qa" });
+    await account.callWorkflows({ ...about, call: "draft", role: "qa", basedOn: 0, content: "x" });
+    const path = "/api/workflow-conversations/r-1/draft";
+    expect(requests).toEqual([
+      `GET ${path}`,
+      `GET ${path}/documents?search=a%26b%3Dc&destination=claudeAgent`,
+      `POST ${path}/documents/read`,
+      `PUT ${path}/draft`,
+      `GET ${path}`,
+      `PUT ${path}/draft`,
+    ]);
+    const elsewhere = { ...read, step: "../../users" };
+    expect(await account.callConversation(elsewhere)).toEqual({ status: 0, body: null });
+    expect(requests).toHaveLength(6);
+  });
 });
 
 describe("EngineAccount", () => {

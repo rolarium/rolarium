@@ -54,6 +54,17 @@ const assigned = (id: string) => ({
   },
 });
 
+const EMPTY_STEP = {
+  position: 0,
+  open: true,
+  title: "Write",
+  project: { name: "Shop" },
+  draft: "",
+  draftVersion: 0,
+  rejection: null,
+  missing: [] as ReadonlyArray<string>,
+};
+
 const signedIn = (...roles: ReadonlyArray<string>): AccountState => ({
   status: "signed-in",
   offline: false,
@@ -126,7 +137,7 @@ it("starts on the role's first screen and turns a published button into a draft"
   const router = createRouter({
     routeTree: root.addChildren([
       at("/", () => <p>chat page</p>),
-      at("/org", RoleHome),
+      at("/org", () => <RoleHome onOpenStep={async () => true} />),
       at("/new", () => <p>draft page</p>),
       at("/welcome", () => <p>welcome page</p>),
     ]),
@@ -204,31 +215,49 @@ it("starts on the role's first screen and turns a published button into a draft"
 });
 
 it("starts a workflow from a button and answers the steps that wait", async () => {
+  const openStep = vi.fn(async () => true);
   const root = createRootRoute({ component: Outlet });
   const at = (path: string, component: () => React.ReactNode) =>
     createRoute({ getParentRoute: () => root, path, component });
   const router = createRouter({
     routeTree: root.addChildren([
       at("/", () => <p>chat page</p>),
-      at("/org", RoleHome),
-      at("/new", () => <p>draft page</p>),
+      at("/org", () => <RoleHome onOpenStep={openStep} />),
     ]),
     history: createMemoryHistory({ initialEntries: ["/org"] }),
   });
-  const task = { runId: "r1", workflow: "PRD", openedAt: "2026-12-28T08:00:00Z", ownWork: false };
+  const task = {
+    runId: "r1",
+    stepId: "draft",
+    project: "Shop",
+    workflow: "PRD",
+    openedAt: "2026-12-28T08:00:00Z",
+    ownWork: false,
+  };
   let tasks: Array<unknown> = [
     { ...task, position: 0, type: "chat", title: "Write", content: "Write about SSO" },
     { ...task, position: 1, type: "approval", title: "Check", content: "Mine", ownWork: true },
   ];
   const calls: Array<WorkflowCall> = [];
+  const writing = { ...EMPTY_STEP };
   desktop.callWorkflows.mockImplementation(async (call) => {
     if (call.call === "list") {
       const fields = [{ id: "topic", label: "Topic" }];
-      return { status: 200, body: { startable: [{ id: "prd", version: 3, name: "PRD", fields }] } };
+      const projects = [
+        { id: "p1", name: "Shop" },
+        { id: "p2", name: "Vault" },
+      ];
+      const startable = [{ id: "prd", version: 3, name: "PRD", fields }];
+      return { status: 200, body: { startable, projects } };
     }
     if (call.call === "tasks") return { status: 200, body: { tasks, more: false } };
     if (call.call === "runs") return { status: 200, body: { runs: [], more: false } };
+    if (call.call === "conversation") return { status: 200, body: writing };
     calls.push(call);
+    if (call.call === "draft") {
+      Object.assign(writing, { draft: call.content, draftVersion: writing.draftVersion + 1 });
+      return { status: 200, body: { version: writing.draftVersion, missing: [] } };
+    }
     if (call.call === "answer" && call.result === "Too short") {
       return { status: 422, body: { error: "incomplete", missing: ["title", "Goal"] } };
     }
@@ -263,31 +292,98 @@ it("starts a workflow from a button and answers the steps that wait", async () =
 
   await page.getByRole("button", { name: "New PRD" }).click();
   await page.getByLabelText("Topic").fill("SSO");
+  await expect.element(page.getByRole("button", { name: "Start" })).toBeDisabled();
+  await page.getByRole("combobox", { name: "Project" }).selectOptions("Vault");
   await page.getByRole("button", { name: "Start" }).click();
   await page.getByRole("button", { name: "Open To do" }).click();
 
   await expect.element(page.getByText(/^Someone else must approve this/)).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Approve" })).not.toBeInTheDocument();
-  await page.getByRole("button", { name: "Open the draft in the chat" }).click();
-  await expect.element(page.getByText("draft page")).toBeVisible();
-  expect(router.state.location.search).toEqual({ prompt: "Write about SSO" });
+  await page.getByRole("button", { name: "Write it with the agent" }).click();
+  expect(openStep).toHaveBeenCalledWith({
+    run: "r1",
+    step: "draft",
+    title: "Write",
+    openedAt: task.openedAt,
+  });
 
-  await page.getByRole("button", { name: "To do" }).click();
-  await page.getByRole("textbox", { name: "Result" }).fill("Too short");
+  await page.getByRole("button", { name: "Open the draft here" }).click();
+  await page.getByRole("textbox", { name: "Draft" }).fill("Too short");
   await page.getByRole("button", { name: "Hand in" }).click();
   await expect
     .element(page.getByText("Not complete yet. Still to write: title, Goal."))
     .toBeVisible();
-  await expect.element(page.getByRole("textbox", { name: "Result" })).toHaveValue("Too short");
-  await page.getByRole("textbox", { name: "Result" }).fill("The text");
+  await expect.element(page.getByRole("textbox", { name: "Draft" })).toHaveValue("Too short");
+  await page.getByRole("textbox", { name: "Draft" }).fill("The text");
   await page.getByRole("button", { name: "Hand in" }).click();
   await expect.element(page.getByText("Nothing is waiting.")).toBeVisible();
   const role = "po";
-  expect(calls).toEqual([
-    { role, call: "start", workflow: "prd", version: 3, input: { topic: "SSO" } },
+  // How often it saves meanwhile depends on the clock.
+  expect(calls.filter(({ call }) => call !== "draft")).toEqual([
+    { role, call: "start", workflow: "prd", version: 3, input: { topic: "SSO" }, project: "p2" },
     { role, call: "answer", run: "r1", position: 0, outcome: "done", result: "Too short" },
     { role, call: "answer", run: "r1", position: 0, outcome: "done", result: "The text" },
   ]);
+});
+
+it("shows the draft next to its conversation, and loses nobody's changes", async () => {
+  const thread = "rolarium-0f8fad5b-d9cb-469f-a165-70867728950e-draft-00000000";
+  const root = createRootRoute({ component: Outlet });
+  const at = (path: string) =>
+    createRoute({ getParentRoute: () => root, path, component: () => <p>chat page</p> });
+  const router = createRouter({
+    routeTree: root.addChildren([at("/"), at("/draft/$draftId"), at("/$environmentId/$threadId")]),
+    history: createMemoryHistory({ initialEntries: ["/env/another"] }),
+  });
+  const step = { ...EMPTY_STEP, rejection: { title: "Review", comment: "Say who asked" } };
+  let offline = false;
+  const agentSaves = (draft: string) =>
+    Object.assign(step, { draft, draftVersion: step.draftVersion + 1 });
+  desktop.callWorkflows.mockImplementation(async (call) => {
+    if (call.call !== "draft") return { status: 200, body: { ...step } };
+    if (offline) return { status: 0, body: null };
+    if (call.basedOn !== step.draftVersion) return { status: 409, body: { error: "outdated" } };
+    agentSaves(call.content);
+    return { status: 200, body: { version: step.draftVersion, missing: ["Goal"] } };
+  });
+  desktop.change(signedIn("po"));
+  await using _screen = await render(<AppRoot router={router as unknown as AppRouter} />);
+  await expect.element(page.getByText("chat page")).toBeVisible();
+  const panel = page.getByRole("complementary", { name: "Draft of this step" });
+  await expect.element(panel).not.toBeInTheDocument();
+
+  router.history.push(`/draft/${thread}`);
+  await expect.element(panel).toBeVisible();
+  if (!window.matchMedia("(min-width: 1024px)").matches) {
+    await page.getByRole("button", { name: "Show the draft" }).click();
+  }
+  await expect.element(page.getByText("Say who asked")).toBeVisible();
+  const draft = page.getByRole("textbox", { name: "Draft" });
+  agentSaves("From the agent");
+  await expect.element(draft, { timeout: 5_000 }).toHaveValue("From the agent");
+
+  // The first message moves the draft to its own address: the text stays.
+  await draft.fill("From me");
+  router.history.push(`/env/${thread}`);
+  await expect.element(draft).toHaveValue("From me");
+  await expect.element(page.getByText(/^Saved\. Still to write: Goal/)).toBeVisible();
+  expect(step.draft).toBe("From me");
+
+  // A save that failed is tried again by itself.
+  offline = true;
+  await draft.fill("Written offline");
+  await expect.element(page.getByText(/^Not saved yet/)).toBeVisible();
+  offline = false;
+  await vi.waitFor(() => expect(step.draft).toBe("Written offline"), { timeout: 8_000 });
+
+  await draft.fill("Mine again");
+  agentSaves("Theirs");
+  await page.getByRole("button", { name: "Mine" }).click();
+  await vi.waitFor(() => expect(step.draft).toBe("Mine again"), { timeout: 5_000 });
+  await draft.fill("Mine once more");
+  agentSaves("Theirs again");
+  await page.getByRole("button", { name: "The new one" }).click();
+  await expect.element(draft).toHaveValue("Theirs again");
 });
 
 it("reaches the role's first screen before T3 Code can open a page of its own", async () => {

@@ -312,6 +312,7 @@ import {
 } from "../../../../../packages/org-policy/src/claudeAccess.ts";
 import {
   allowsClaudeTool,
+  PROJECT_SERVER,
   toolRefusal,
 } from "../../../../../packages/org-policy/src/roleLimits.ts";
 import {
@@ -3409,7 +3410,15 @@ export function claudeMcpQueryOverrides(input: {
   // The user's servers are not pre-approved: full access already skips the
   // prompt, so an allow rule would only bypass the modes that ask to approve.
   return {
-    allowedTools: Array.from(new Set([...(input.allowedTools ?? []), ...mcpAllowedTools])),
+    allowedTools: Array.from(
+      new Set([
+        ...(input.allowedTools ?? []),
+        ...mcpAllowedTools,
+        ...(tools.servers.some(({ name }) => name === PROJECT_SERVER)
+          ? [`mcp__${PROJECT_SERVER}__*`]
+          : []),
+      ]),
+    ),
     mcpServers: {
       ...claudeUserMcpServers(tools.servers),
       [CLAUDE_T3_MCP_SERVER]: {

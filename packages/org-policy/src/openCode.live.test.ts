@@ -251,6 +251,7 @@ beforeAll(async () => {
     openCode: { relay: { url: await listen(model), key: KEY }, models },
   };
   setActiveAccount({
+    callConversation: async () => ({ status: 0, body: null }),
     limits: () => role,
     checkDocument: async ({ sha256, destination }) => {
       expect(destination).toBe("service:gpu");

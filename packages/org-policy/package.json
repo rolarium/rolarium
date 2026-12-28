@@ -35,6 +35,18 @@
       "types": "./src/ownServices.ts",
       "import": "./src/ownServices.ts"
     },
+    "./project-tools": {
+      "types": "./src/projectTools.ts",
+      "import": "./src/projectTools.ts"
+    },
+    "./conversation": {
+      "types": "./src/conversationCall.ts",
+      "import": "./src/conversationCall.ts"
+    },
+    "./step-thread": {
+      "types": "./src/stepThread.ts",
+      "import": "./src/stepThread.ts"
+    },
     "./server-url": {
       "types": "./src/serverUrl.ts",
       "import": "./src/serverUrl.ts"

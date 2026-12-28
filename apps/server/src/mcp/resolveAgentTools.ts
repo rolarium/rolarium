@@ -19,7 +19,8 @@ import {
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 
 import { activeRoleLimits } from "../../../../packages/org-policy/src/limitsFile.ts";
-import { allowedTools } from "../../../../packages/org-policy/src/roleLimits.ts";
+import { projectServerFor } from "../../../../packages/org-policy/src/projectTools.ts";
+import { allowedTools, PROJECT_SERVER } from "../../../../packages/org-policy/src/roleLimits.ts";
 import type { McpProviderSessionTools } from "@t3tools/provider-core/server/mcpSession";
 
 /**
@@ -31,16 +32,19 @@ export function resolveAgentTools(
   settings: ServerSettings,
   projectId: ProjectId | null,
   threadOverrides?: ThreadToolOverrides,
+  threadId?: string,
 ): McpProviderSessionTools {
   const effective = applyThreadToolOverrides(
     resolveProjectSettings(settings, projectId).settings,
     threadOverrides,
   );
   const role = activeRoleLimits();
+  const projectServer = projectServerFor(threadId);
   const servers: ResolvedMcpServer[] = Object.entries(effective.mcpServers)
     .filter(
       ([name, server]) =>
         server.enabled &&
+        name !== PROJECT_SERVER &&
         (role === undefined || (role !== null && allowedTools(role, name) !== null)),
     )
     .map(([name, { transport }]) => ({
@@ -50,6 +54,7 @@ export function resolveAgentTools(
         ? { eager: true }
         : {}),
     }))
+    .concat(projectServer ?? [])
     .toSorted((left, right) => left.name.localeCompare(right.name));
   // A server T3 itself gives the agent has its own switch; the list only reaches the agent's own.
   const agentServersOff = settings.disabledAgentMcpServers.filter(

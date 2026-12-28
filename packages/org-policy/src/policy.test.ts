@@ -57,6 +57,7 @@ describe("role limits", () => {
     ["mcp__crm__delete", "crm-delete", false],
     ["mcp__Company_Docs__read", "Company_Docs-read", true],
     ["mcp__other__search", "other-search", false],
+    ["mcp__rolarium-project__read_task", "rolarium-project-read_task", true],
   ])("checks MCP tools: %s", (claude, copilot, allowed) => {
     expect(allowsClaudeTool(sales, claude, {})).toBe(allowed);
     expect(allowsCopilotTool(sales, copilot)).toBe(allowed);

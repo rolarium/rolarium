@@ -27,6 +27,7 @@ const role: RoleLimits = {
 };
 const signIn = (limits: RoleLimits | null | undefined) =>
   setActiveAccount({
+    callConversation: async () => ({ status: 0, body: null }),
     limits: () => limits as RoleLimits | null,
     checkDocument: async () => ({}) as never,
   });

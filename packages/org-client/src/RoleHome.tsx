@@ -13,10 +13,15 @@ import {
   MAX_PROMPT_LENGTH,
   type Role,
 } from "./roles";
-import { StartWorkflow, WorkflowTasks } from "./workflows";
+import { StartWorkflow, type StepToOpen, WorkflowTasks } from "./workflows";
 
 /** The screens a role describes with blocks, and the workflow steps waiting for it. */
-export function RoleHome() {
+export function RoleHome({
+  onOpenStep,
+}: {
+  /** Opens the conversation about a workflow step, or answers false. It is T3 Code's part. */
+  readonly onOpenStep: (step: StepToOpen) => Promise<boolean>;
+}) {
   const role = useActiveRole();
   const screenId = useRouterState({
     select: (state) => (state.location.search as { readonly screen?: unknown }).screen,
@@ -28,7 +33,7 @@ export function RoleHome() {
     <main className="visible fixed inset-0 z-60 overflow-y-auto scrollbar-gutter-both bg-background text-foreground">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 pt-20 pb-12">
         {screen?.content === "workflow-tasks" ? (
-          <WorkflowTasks key={role.id} role={role} title={screen.label} />
+          <WorkflowTasks key={role.id} role={role} title={screen.label} onOpenStep={onOpenStep} />
         ) : screen?.content ? (
           // Another role or screen starts from its own list.
           <BlocksScreen key={`${role.id}/${screen.id}`} role={role} {...screen.content} />

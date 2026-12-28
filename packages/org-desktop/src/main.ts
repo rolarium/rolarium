@@ -4,6 +4,7 @@ import * as NodePath from "node:path";
 
 import { CompanyAccount, readServerUrl, startRelays } from "@rolarium/account";
 import type { AccountState } from "@rolarium/client/account";
+import { NO_ANSWER } from "@rolarium/policy/conversation";
 import { BLOCKED } from "@rolarium/policy/documents";
 import { startDocumentEndpoint } from "@rolarium/policy/endpoint";
 import { LimitsWriter } from "@rolarium/policy/file";
@@ -67,6 +68,7 @@ export function startCompanyAccount(electron: MainElectron) {
         const folder = app.getPath("userData");
         const endpoint = await startDocumentEndpoint(
           async (document) => (await ready)?.checkDocument(document) ?? BLOCKED,
+          async (call) => (await ready)?.callConversation(call) ?? NO_ANSWER,
         ).catch((error: unknown) => {
           console.error("Document checks did not start, documents stay blocked:", error);
           return undefined;

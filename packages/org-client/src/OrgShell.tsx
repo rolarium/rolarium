@@ -31,6 +31,8 @@ import {
 import { recheckPairing, useAccount } from "./account";
 import { AboutMenu, AccountGate, AccountMenu } from "./AccountGate";
 import { activateRole, selectRole, useActiveRole, useAssignedRoles } from "./activeRole";
+import { readStepThread } from "@rolarium/policy/step-thread";
+import { StepPanel } from "./StepPanel";
 import { activeScreenId, CLAUDE_CODE_PATH, type Role, ROLE_HOME_PATH } from "./roles";
 
 const ICONS: Readonly<Record<string, LucideIcon>> = {
@@ -104,12 +106,14 @@ function RoleShell({
   readonly children: ReactNode;
 }) {
   const showRail = !PAGES_WITHOUT_RAIL.test(pathname);
+  // `/draft/<id>` before the first message, `/<environment>/<id>` after it.
+  const step = readStepThread(pathname.split("/")[2] ?? "");
   // In a browser T3 Code opens a thread of its own as soon as it mounts on the start page, so the
   // role's first screen must be in place before.
   const [started, setStarted] = useState(pathname !== "/" || role.screens[0].path === "/");
   // The wrapper stays when the rail hides, so T3 Code never remounts.
   return (
-    <div className="flex h-dvh w-full overflow-hidden">
+    <div className="relative flex h-dvh w-full overflow-hidden">
       <StartScreen
         router={router}
         pathname={pathname}
@@ -125,6 +129,9 @@ function RoleShell({
       >
         {started ? children : null}
       </div>
+      {step && role.limits !== undefined ? (
+        <StepPanel key={`${role.id}/${step.run}/${step.step}`} role={role} {...step} />
+      ) : null}
     </div>
   );
 }

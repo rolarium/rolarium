@@ -47,6 +47,7 @@ export class EngineAccount {
     setActiveAccount({
       limits: () => limits(),
       checkDocument: (document) => this.#account.checkDocument(document),
+      callConversation: (call) => this.#account.callConversation(call),
     });
     setInterval(() => this.#refresh(), REFRESH_INTERVAL_MS).unref();
   }
