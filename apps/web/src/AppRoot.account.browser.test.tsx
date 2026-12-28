@@ -273,13 +273,13 @@ it("starts a workflow from a button and answers the steps that wait", async () =
   expect(router.state.location.search).toEqual({ prompt: "Write about SSO" });
 
   await page.getByRole("button", { name: "To do" }).click();
-  await page.getByLabelText("Result").fill("Too short");
+  await page.getByRole("textbox", { name: "Result" }).fill("Too short");
   await page.getByRole("button", { name: "Hand in" }).click();
   await expect
     .element(page.getByText("Not complete yet. Still to write: title, Goal."))
     .toBeVisible();
-  await expect.element(page.getByLabelText("Result")).toHaveValue("Too short");
-  await page.getByLabelText("Result").fill("The text");
+  await expect.element(page.getByRole("textbox", { name: "Result" })).toHaveValue("Too short");
+  await page.getByRole("textbox", { name: "Result" }).fill("The text");
   await page.getByRole("button", { name: "Hand in" }).click();
   await expect.element(page.getByText("Nothing is waiting.")).toBeVisible();
   const role = "po";
