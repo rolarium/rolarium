@@ -1,4 +1,4 @@
-import type { AccountBridge, AccountState } from "@rolarium/client/account";
+import type { AccountBridge, AccountState, WorkflowCall } from "@rolarium/client/account";
 import { RoleHome } from "@rolarium/client";
 import {
   createMemoryHistory,
@@ -23,6 +23,7 @@ const desktop = vi.hoisted(() => {
     cancelSignIn: vi.fn(async () => {}),
     signOut: vi.fn(async () => {}),
     setActiveRole: vi.fn(async (_id: string) => {}),
+    callWorkflows: vi.fn(async (_call: WorkflowCall) => ({ status: 0, body: null as unknown })),
     onChange: (next: (state: AccountState) => void) => {
       listener = next;
       return () => {};
@@ -139,7 +140,7 @@ it("starts on the role's first screen and turns a published button into a draft"
       run: { type: "prompt", prompt: "Scheda su {{who}}" },
     },
     { id: "offer", label: "Scrivi un'offerta", fields: [], run: { type: "skill", skill: "offer" } },
-    { id: "later", label: "Avvia il workflow", fields: [], run: { type: "workflow" } },
+    { id: "later", label: "Avvia il workflow", fields: [], run: { type: "later" } },
   ];
   const blocks = (id: string, title: string, content: ReadonlyArray<unknown>) => ({
     id,
@@ -200,6 +201,83 @@ it("starts on the role's first screen and turns a published button into a draft"
   await page.getByRole("button", { name: "Scrivi un'offerta" }).click();
   await expect.element(page.getByText("draft page")).toBeVisible();
   expect(router.state.location.search).toEqual({ prompt: "$offer" });
+});
+
+it("starts a workflow from a button and answers the steps that wait", async () => {
+  const root = createRootRoute({ component: Outlet });
+  const at = (path: string, component: () => React.ReactNode) =>
+    createRoute({ getParentRoute: () => root, path, component });
+  const router = createRouter({
+    routeTree: root.addChildren([
+      at("/", () => <p>chat page</p>),
+      at("/org", RoleHome),
+      at("/new", () => <p>draft page</p>),
+    ]),
+    history: createMemoryHistory({ initialEntries: ["/org"] }),
+  });
+  const task = { runId: "r1", workflow: "PRD", openedAt: "2026-12-28T08:00:00Z", ownWork: false };
+  let tasks: Array<unknown> = [
+    { ...task, position: 0, type: "chat", title: "Write", content: "Write about SSO" },
+    { ...task, position: 1, type: "approval", title: "Check", content: "Mine", ownWork: true },
+  ];
+  const calls: Array<WorkflowCall> = [];
+  desktop.callWorkflows.mockImplementation(async (call) => {
+    if (call.call === "list") {
+      const fields = [{ id: "topic", label: "Topic" }];
+      return { status: 200, body: { startable: [{ id: "prd", version: 3, name: "PRD", fields }] } };
+    }
+    if (call.call === "tasks") return { status: 200, body: { tasks, more: false } };
+    if (call.call === "runs") return { status: 200, body: { runs: [], more: false } };
+    calls.push(call);
+    if (call.call === "answer") tasks = [];
+    return { status: call.call === "start" ? 201 : 204, body: null };
+  });
+  const home = {
+    id: "home",
+    label: "Home",
+    icon: "home",
+    type: "blocks",
+    title: "Home",
+    blocks: [
+      {
+        type: "buttons",
+        buttons: [
+          { id: "go", label: "New PRD", fields: [], run: { type: "workflow", workflow: "prd" } },
+        ],
+      },
+    ],
+  };
+  const todo = { id: "todo", label: "To do", icon: "home", type: "page", page: "workflow-tasks" };
+  desktop.change({
+    ...signedIn("po"),
+    user: {
+      name: "Ada",
+      email: null,
+      roles: [{ ...assigned("po"), config: { ...assigned("po").config, screens: [home, todo] } }],
+    },
+  } as AccountState);
+  await using _screen = await render(<AppRoot router={router as unknown as AppRouter} />);
+
+  await page.getByRole("button", { name: "New PRD" }).click();
+  await page.getByLabelText("Topic").fill("SSO");
+  await page.getByRole("button", { name: "Start" }).click();
+  await page.getByRole("button", { name: "Open To do" }).click();
+
+  await expect.element(page.getByText(/^Someone else must approve this/)).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Open the draft in the chat" }).click();
+  await expect.element(page.getByText("draft page")).toBeVisible();
+  expect(router.state.location.search).toEqual({ prompt: "Write about SSO" });
+
+  await page.getByRole("button", { name: "To do" }).click();
+  await page.getByLabelText("Result").fill("The text");
+  await page.getByRole("button", { name: "Hand in" }).click();
+  await expect.element(page.getByText("Nothing is waiting.")).toBeVisible();
+  const role = "po";
+  expect(calls).toEqual([
+    { role, call: "start", workflow: "prd", version: 3, input: { topic: "SSO" } },
+    { role, call: "answer", run: "r1", position: 0, outcome: "done", result: "The text" },
+  ]);
 });
 
 it("reaches the role's first screen before T3 Code can open a page of its own", async () => {

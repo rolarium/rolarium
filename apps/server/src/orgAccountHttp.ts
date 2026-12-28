@@ -6,7 +6,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { startEngineAccount } from "../../../packages/org-account/src/EngineAccount.ts";
-import { ACCOUNT_PATH } from "../../../packages/org-client/src/accountContract.ts";
+import { ACCOUNT_PATH, WORKFLOWS_PATH } from "../../../packages/org-client/src/accountContract.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 
 const answer = (value: unknown, status = 200) =>
@@ -38,6 +38,18 @@ export const layer = Layer.unwrap(
           return result ? answer(result) : answer({ error: "invalid_request" }, 400);
         }),
       );
-    return Layer.mergeAll(route("GET"), route("POST"));
+    const workflows = HttpRouter.add(
+      "POST",
+      WORKFLOWS_PATH,
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const allowed = yield* authorized(request).pipe(Effect.orElseSucceed(() => false));
+        if (!allowed) return answer({ error: "unauthenticated" }, 401);
+        const call = yield* request.json.pipe(Effect.orElseSucceed(() => null));
+        const result = yield* Effect.promise(async () => account?.callWorkflows(call) ?? null);
+        return result ? answer(result) : answer({ error: "invalid_request" }, 400);
+      }),
+    );
+    return Layer.mergeAll(route("GET"), route("POST"), workflows);
   }),
 );

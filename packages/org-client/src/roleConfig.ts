@@ -50,7 +50,9 @@ export type ButtonRun =
       readonly server: string;
       readonly tool: string;
       readonly arguments: Readonly<Record<string, string>>;
-    };
+    }
+  /** The fields to fill in are the workflow's own. */
+  | { readonly type: "workflow"; readonly workflow: string };
 
 /** A role assigned to the signed-in user. */
 export interface AssignedRole {

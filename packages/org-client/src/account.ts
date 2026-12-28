@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 
+import type { WorkflowAnswer, WorkflowCall } from "./accountContract";
 import { startWebAccount, type WebAccountState } from "./webAccount";
 
 export type ClientAccount = WebAccountState | { readonly status: "loading" };
@@ -51,6 +52,15 @@ export function setActiveRole(id: string) {
   update({ ...account, activeRoleId: id });
   void holder?.setActiveRole(id);
 }
+
+export async function callWorkflows(call: WorkflowCall): Promise<WorkflowAnswer> {
+  try {
+    return (await holder?.callWorkflows(call)) ?? NO_ANSWER;
+  } catch {
+    return NO_ANSWER;
+  }
+}
+const NO_ANSWER: WorkflowAnswer = { status: 0, body: null };
 
 /** T3 Code may have let this browser in since the last answer. */
 export function recheckPairing() {

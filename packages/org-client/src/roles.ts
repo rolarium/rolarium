@@ -15,7 +15,9 @@ export interface RoleScreen {
   readonly icon: string;
   readonly path: string;
   /** Only for the screens drawn by this package, all under `ROLE_HOME_PATH`. */
-  readonly content?: { readonly title: string; readonly blocks: ReadonlyArray<Block> };
+  readonly content?:
+    | { readonly title: string; readonly blocks: ReadonlyArray<Block> }
+    | "workflow-tasks";
 }
 
 export interface Role {
@@ -64,26 +66,29 @@ function toScreen(screen: ScreenConfig): ReadonlyArray<RoleScreen> {
   const { id, label, icon } = screen;
   switch (screen.type) {
     case "page": {
+      if (screen.page === "workflow-tasks") {
+        return [{ id, label, icon, path: ownPath(id), content: screen.page }];
+      }
       const path = PAGE_PATHS[screen.page];
       return path === undefined ? [] : [{ id, label, icon, path }];
     }
     case "blocks": {
       const { title, blocks } = screen;
-      return [{ id, label, icon, path: blocksPath(id), content: { title, blocks } }];
+      return [{ id, label, icon, path: ownPath(id), content: { title, blocks } }];
     }
     default:
       return [];
   }
 }
 
-export const blocksPath = (screenId: string) =>
+export const ownPath = (screenId: string) =>
   `${ROLE_HOME_PATH}?screen=${encodeURIComponent(screenId)}`;
 
 const OUTDATED_APP: RoleScreen = {
   id: "outdated-app",
   label: "Notice",
   icon: "home",
-  path: blocksPath("outdated-app"),
+  path: ownPath("outdated-app"),
   content: {
     title: "Update the app",
     blocks: [{ type: "text", text: "This role needs a newer version of the app." }],
@@ -99,7 +104,7 @@ export function resolveActiveRole(
 
 /** `screenId` is the `screen` parameter of the address. */
 export function activeScreenId(role: Role, pathname: string, screenId: unknown): string | null {
-  if (pathname === ROLE_HOME_PATH) return findBlocksScreen(role, screenId)?.id ?? null;
+  if (pathname === ROLE_HOME_PATH) return findOwnScreen(role, screenId)?.id ?? null;
   const owner = role.screens.find(
     (screen) =>
       screen.path !== "/" && (pathname === screen.path || pathname.startsWith(`${screen.path}/`)),
@@ -113,7 +118,7 @@ export function activeScreenId(role: Role, pathname: string, screenId: unknown):
 }
 
 /** Without a valid `screenId`, for example after a new publication, the first one. */
-export function findBlocksScreen(role: Role, screenId: unknown): RoleScreen | undefined {
+export function findOwnScreen(role: Role, screenId: unknown): RoleScreen | undefined {
   const screens = role.screens.filter((screen) => screen.content);
   return screens.find((screen) => screen.id === String(screenId)) ?? screens[0];
 }
@@ -123,10 +128,13 @@ export const MAX_PROMPT_LENGTH = 8_000;
 
 /** False for a kind of button that only newer apps know. */
 export const canRun = ({ run }: RoleButton): boolean =>
-  run.type === "prompt" || run.type === "skill" || run.type === "tool";
+  ["prompt", "skill", "tool", "workflow"].includes(run.type);
 
-/** Every button ends in a draft for the agent, which the user reviews before sending. */
-export function buildPrompt(run: ButtonRun, values: Readonly<Record<string, string>>): string {
+/** These buttons end in a draft for the agent, which the user reviews before sending. */
+export function buildPrompt(
+  run: Exclude<ButtonRun, { readonly type: "workflow" }>,
+  values: Readonly<Record<string, string>>,
+): string {
   const fill = (template: string) =>
     template.replace(/\{\{(\w+)\}\}/g, (_match, id: string) => (values[id] ?? "").trim());
   switch (run.type) {
