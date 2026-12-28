@@ -229,6 +229,9 @@ it("starts a workflow from a button and answers the steps that wait", async () =
     if (call.call === "tasks") return { status: 200, body: { tasks, more: false } };
     if (call.call === "runs") return { status: 200, body: { runs: [], more: false } };
     calls.push(call);
+    if (call.call === "answer" && call.result === "Too short") {
+      return { status: 422, body: { error: "incomplete", missing: ["title", "Goal"] } };
+    }
     if (call.call === "answer") tasks = [];
     return { status: call.call === "start" ? 201 : 204, body: null };
   });
@@ -270,12 +273,19 @@ it("starts a workflow from a button and answers the steps that wait", async () =
   expect(router.state.location.search).toEqual({ prompt: "Write about SSO" });
 
   await page.getByRole("button", { name: "To do" }).click();
+  await page.getByLabelText("Result").fill("Too short");
+  await page.getByRole("button", { name: "Hand in" }).click();
+  await expect
+    .element(page.getByText("Not complete yet. Still to write: title, Goal."))
+    .toBeVisible();
+  await expect.element(page.getByLabelText("Result")).toHaveValue("Too short");
   await page.getByLabelText("Result").fill("The text");
   await page.getByRole("button", { name: "Hand in" }).click();
   await expect.element(page.getByText("Nothing is waiting.")).toBeVisible();
   const role = "po";
   expect(calls).toEqual([
     { role, call: "start", workflow: "prd", version: 3, input: { topic: "SSO" } },
+    { role, call: "answer", run: "r1", position: 0, outcome: "done", result: "Too short" },
     { role, call: "answer", run: "r1", position: 0, outcome: "done", result: "The text" },
   ]);
 });
