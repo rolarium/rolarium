@@ -76,10 +76,15 @@ const formatDate = (value: string) => dateFormat.format(new Date(value));
 
 function messageOf({ status, body }: WorkflowAnswer): string {
   if (status === 0) return "The company server did not answer. Try again.";
-  const error = (body as { readonly error?: unknown } | null)?.error;
+  const { error, missing } = (body ?? {}) as {
+    readonly error?: unknown;
+    readonly missing?: ReadonlyArray<string>;
+  };
   switch (error) {
     case "closed":
       return "This step is already closed.";
+    case "incomplete":
+      return `Not complete yet. Still to write: ${missing?.join(", ")}.`;
     case "own_work":
       return "Someone else must approve this: you started it or worked on it.";
     case "not_found":
