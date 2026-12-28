@@ -569,17 +569,18 @@ describe("callWorkflows", () => {
     account.setActiveRole("qa");
     requests = [];
     const destination = "claudeAgent" as const;
+    const find = { source: "tasks" as const, destination };
     await account.callConversation(read);
-    await account.callConversation({ ...about, call: "search", search: "a&b=c", destination });
-    await account.callConversation({ ...about, call: "document", id: "../x", destination });
+    await account.callConversation({ ...about, call: "search", ...find, search: "a&b=c" });
+    await account.callConversation({ ...about, call: "open", ...find, id: "../x" });
     await account.callConversation({ ...about, call: "save", basedOn: 0, content: "x" });
     await account.callWorkflows({ ...about, call: "conversation", role: "qa" });
     await account.callWorkflows({ ...about, call: "draft", role: "qa", basedOn: 0, content: "x" });
     const path = "/api/workflow-conversations/r-1/draft";
     expect(requests).toEqual([
       `GET ${path}`,
-      `GET ${path}/documents?search=a%26b%3Dc&destination=claudeAgent`,
-      `POST ${path}/documents/read`,
+      `GET ${path}/tasks?search=a%26b%3Dc&destination=claudeAgent`,
+      `POST ${path}/tasks/read`,
       `PUT ${path}/draft`,
       `GET ${path}`,
       `PUT ${path}/draft`,

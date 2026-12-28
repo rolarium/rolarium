@@ -88,7 +88,14 @@ it("speaks the protocol of agents", async () => {
   const list = await (await post({ id: "a", method: "tools/list" })).json();
   expect(
     (list as { result: { tools: Array<{ name: string }> } }).result.tools.map(({ name }) => name),
-  ).toEqual(["read_task", "search_documents", "read_document", "save_draft"]);
+  ).toEqual([
+    "read_task",
+    "search_documents",
+    "read_document",
+    "search_backlog",
+    "read_backlog_item",
+    "save_draft",
+  ]);
   expect(await (await post({ id: 2, method: "resources/list" })).json()).toMatchObject({
     error: { code: -32601 },
   });
@@ -104,7 +111,7 @@ it("gives the agent the step, with the reason it came back", async () => {
 });
 
 it("reads documents for every agent that received the conversation, or not at all", async () => {
-  answers.document = {
+  answers.open = {
     status: 200,
     body: { title: "Long", url: null, markdown: `${"a".repeat(50_000)}END` },
   };
@@ -121,11 +128,11 @@ it("reads documents for every agent that received the conversation, or not at al
   expect(first.text).not.toContain("END");
   expect((await use("read_document", { id: "long.md", start: 50_000 })).text).toContain("END");
   expect(calls.slice(0, 2)).toEqual([
-    { ...about, call: "document", id: "long.md", destination: "claudeAgent" },
-    { ...about, call: "document", id: "long.md", destination: "githubCopilot" },
+    { ...about, call: "open", source: "documents", id: "long.md", destination: "claudeAgent" },
+    { ...about, call: "open", source: "documents", id: "long.md", destination: "githubCopilot" },
   ]);
 
-  answers.document = { status: 403, body: { error: "approval_needed" } };
+  answers.open = { status: 403, body: { error: "approval_needed" } };
   const waiting = await use("read_document", { id: "long.md" });
   expect(waiting).toMatchObject({ refused: true, text: expect.stringContaining("approve") });
 });
@@ -141,4 +148,20 @@ it("never undoes what the person changed", async () => {
   expect(refused).toBe(true);
   expect(text).toContain("# SSO");
   expect((await use("save_draft", { content: "# New" })).refused).toBe(true);
+});
+
+it("looks for work that is already in the backlog", async () => {
+  noteDestination(threadId, "claudeAgent", "any");
+  const found = { id: "SHOP-1", title: "Guest checkout", status: "To Do" };
+  answers.search = { status: 200, body: { tasks: [found], more: false } };
+  expect((await use("search_backlog", { query: "guest" })).text).toBe(JSON.stringify(found));
+  answers.open = { status: 200, body: { title: "Guest checkout", url: null, markdown: "Why" } };
+  expect((await use("read_backlog_item", { id: "SHOP-1" })).text).toContain("Issue");
+  expect(calls).toEqual([
+    { ...about, call: "search", source: "tasks", search: "guest", destination: "claudeAgent" },
+    { ...about, call: "open", source: "tasks", id: "SHOP-1", destination: "claudeAgent" },
+  ]);
+  expect((await use("read_task")).text).toContain("no connected backlog");
+  answers.read = { status: 200, body: { ...task, tasks: true } };
+  expect((await use("read_task")).text).toContain("has a backlog");
 });

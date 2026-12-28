@@ -235,10 +235,19 @@ it("starts a workflow from a button and answers the steps that wait", async () =
     ownWork: false,
     previews: [],
   };
-  const published = { position: 2, step: "Publish", title: "SSO", problem: null };
+  const published = { position: 2, step: "Publish", task: false, title: "SSO", problem: null };
   const publications = [
     { ...published, view: null, place: "Docs · full", url: null, document: "SSO.md" },
     { ...published, view: "official", place: "Wiki", url: "https://wiki.example/1", document: "1" },
+    {
+      ...published,
+      task: true,
+      title: "Pay",
+      view: null,
+      place: "Jira",
+      url: null,
+      document: "A-1",
+    },
   ];
   const failure = {
     ...published,
@@ -248,7 +257,13 @@ it("starts a workflow from a button and answers the steps that wait", async () =
     title: null,
   };
   let runStatus = "not_published";
-  const official = { view: "official", place: "Wiki", title: "SSO", markdown: "The public part" };
+  const official = {
+    task: false,
+    view: "official",
+    place: "Wiki",
+    title: "SSO",
+    markdown: "The public part",
+  };
   let tasks: Array<unknown> = [
     { ...task, position: 0, type: "chat", title: "Write", content: "Write about SSO" },
     { ...task, position: 1, type: "approval", title: "Check", content: "Mine", ownWork: true },
@@ -258,7 +273,7 @@ it("starts a workflow from a button and answers the steps that wait", async () =
       type: "approval",
       title: "Decide",
       content: "All",
-      previews: [official],
+      previews: [official, { ...official, task: true, title: "Pay", markdown: "The task" }],
     },
   ];
   const calls: Array<WorkflowCall> = [];
@@ -337,6 +352,8 @@ it("starts a workflow from a button and answers the steps that wait", async () =
   await expect.element(mine.getByRole("button", { name: "Approve" })).not.toBeInTheDocument();
   await page.getByText("View “official” · Wiki").first().click();
   await expect.element(page.getByText("The public part")).toBeVisible();
+  await page.getByText("Pay · Wiki").click();
+  await expect.element(page.getByText("The task")).toBeVisible();
 
   // It opens by itself: this person has something to do.
   await expect.element(page.getByText(/^Someone changed it there/)).toBeVisible();
@@ -344,6 +361,7 @@ it("starts a workflow from a button and answers the steps that wait", async () =
   const link = page.getByRole("link", { name: "SSO" });
   await expect.element(link).toHaveAttribute("href", "https://wiki.example/1");
   await expect.element(page.getByText("(SSO.md)")).toBeVisible();
+  await expect.element(page.getByText("· Created · Jira")).toBeVisible();
   await page.getByRole("button", { name: "Write it with the agent" }).click();
   expect(openStep).toHaveBeenCalledWith({
     run: "r1",

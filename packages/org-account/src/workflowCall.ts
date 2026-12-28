@@ -75,13 +75,15 @@ export function conversationRequest(role: string, call: ConversationCall): Workf
       return { role, method: "PUT", path: `${path}/draft`, body: { basedOn, content } };
     }
     case "search": {
-      const { search, destination } = call;
+      const { source, search, destination } = call;
+      if (!isId(source)) return null;
       const query = new URLSearchParams({ search, destination }).toString();
-      return { role, method: "GET", path: `${path}/documents?${query}` };
+      return { role, method: "GET", path: `${path}/${source}?${query}` };
     }
-    case "document": {
-      const { id, destination } = call;
-      return { role, method: "POST", path: `${path}/documents/read`, body: { id, destination } };
+    case "open": {
+      const { source, id, destination } = call;
+      if (!isId(source)) return null;
+      return { role, method: "POST", path: `${path}/${source}/read`, body: { id, destination } };
     }
     default:
       return null;
