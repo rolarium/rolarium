@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { callWorkflows } from "./account";
 import { ErrorText, FIELD_CLASS, PRIMARY_CLASS, SECONDARY_CLASS } from "./form";
 import type { Role } from "./roles";
-import { MAX_ANSWER_LENGTH, messageOf, TooLong } from "./workflowText";
+import { MAX_ANSWER_LENGTH, messageOf, publishingProblem, TooLong } from "./workflowText";
 
 /** What `server/src/conversationRoutes.ts` of the platform repository answers. */
 interface Step {
@@ -16,12 +16,34 @@ interface Step {
   readonly draftVersion: number;
   readonly rejection: { readonly title: string; readonly comment: string } | null;
   readonly missing: ReadonlyArray<string>;
+  /** Only for a task written without a workflow, which this person creates. */
+  readonly creation?: Creation;
+}
+
+interface Creation {
+  readonly created: {
+    readonly id: string;
+    readonly title: string;
+    readonly url: string | null;
+    readonly place: string;
+  } | null;
+  /** The place was asked and did not answer: the text cannot change until it does. */
+  readonly uncertain: boolean;
+  /** The preview is of the draft before the last save. */
+  readonly isOld?: boolean;
+  readonly preview: {
+    /** Null when the project has no place for tasks. */
+    readonly place: string | null;
+    readonly title: string;
+    readonly markdown: string;
+  } | null;
 }
 
 /** Often enough to see the agent's draft appear while it works. */
 const POLL_MS = 3_000;
 const PAUSE_MS = 1_000;
 const RETRY_MS = 5_000;
+const UNCERTAIN = { error: "not_created", problem: "unreachable" };
 
 /**
  * The draft of a step, which the agent and the person both write. Each save names the version it
@@ -92,7 +114,14 @@ export function StepDraft({
     };
     if (question === latest.current) {
       setStep(
-        (current) => current && { ...current, draft: content, draftVersion: version, missing },
+        (current) =>
+          current && {
+            ...current,
+            draft: content,
+            draftVersion: version,
+            missing,
+            ...(current.creation && { creation: { ...current.creation, isOld: true } }),
+          },
       );
     }
     // The person may have gone on typing meanwhile.
@@ -101,6 +130,8 @@ export function StepDraft({
         ? undefined
         : { ...current, basedOn: version },
     );
+    // Only the server composes the preview of a task.
+    if (step?.creation) void reload();
   };
   const saveLater = useRef(save);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The timer below must call the latest render's function without restarting for it.
@@ -134,8 +165,55 @@ export function StepDraft({
     void reload();
   };
 
+  const create = async (version: number) => {
+    setSending(true);
+    setProblem(undefined);
+    const answer = await callWorkflows({ role: role.id, call: "create-task", run, version });
+    await reload();
+    setSending(false);
+    if (answer.status !== 201) setProblem(messageOf(answer));
+  };
+
   if (!step) return unreachable ? <ErrorText>{unreachable}</ErrorText> : null;
-  const { rejection, missing, open } = step;
+  const { rejection, missing, open, creation, draftVersion } = step;
+  if (creation?.created) {
+    const { id, title, url, place } = creation.created;
+    return (
+      <p role="status" className="text-sm">
+        Created in {place}:{" "}
+        {url ? (
+          <a href={url} target="_blank" rel="noreferrer" className="underline">
+            {title}
+          </a>
+        ) : (
+          title
+        )}{" "}
+        <span className="text-muted-foreground">({id})</span>
+      </p>
+    );
+  }
+  if (creation?.uncertain) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="max-h-80 overflow-y-auto rounded-md bg-muted px-3 py-2 text-sm whitespace-pre-wrap">
+          {step.draft}
+        </p>
+        <ErrorText>
+          {sending
+            ? "Creating the task…"
+            : (problem ?? messageOf({ status: 422, body: UNCERTAIN }))}
+        </ErrorText>
+        <button
+          type="button"
+          className={`${PRIMARY_CLASS} self-start`}
+          disabled={sending}
+          onClick={() => void create(draftVersion)}
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
   if (!open) {
     return (
       <p role="status" className="text-sm text-muted-foreground">
@@ -199,14 +277,48 @@ export function StepDraft({
         <ErrorText>{unreachable}</ErrorText>
       ) : null}
       {problem ? <ErrorText>{problem}</ErrorText> : null}
-      <button
-        type="button"
-        className={`${PRIMARY_CLASS} self-start`}
-        disabled={sending || conflict || tooLong || !text.trim()}
-        onClick={() => void handIn(step.position)}
-      >
-        Hand in
-      </button>
+      {creation?.preview ? (
+        <>
+          {creation.preview.place === null ? (
+            <ErrorText>{publishingProblem("no_destination")}</ErrorText>
+          ) : missing.length === 0 ? (
+            <details className="shrink-0 rounded-md border border-border px-3 py-2 text-sm">
+              <summary className="cursor-default rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                What others will see{" "}
+                <span className="text-muted-foreground">· {creation.preview.place}</span>
+              </summary>
+              <p className="mt-3 font-medium">{creation.preview.title}</p>
+              <p className="mt-1 max-h-60 overflow-y-auto whitespace-pre-wrap">
+                {creation.preview.markdown}
+              </p>
+            </details>
+          ) : null}
+          <button
+            type="button"
+            className={`${PRIMARY_CLASS} self-start`}
+            // It creates what was saved and shown, so not while the person is still typing.
+            disabled={
+              sending ||
+              edit !== undefined ||
+              creation.isOld === true ||
+              missing.length > 0 ||
+              creation.preview.place === null
+            }
+            onClick={() => void create(draftVersion)}
+          >
+            Create the task
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          className={`${PRIMARY_CLASS} self-start`}
+          disabled={sending || conflict || tooLong || !text.trim()}
+          onClick={() => void handIn(step.position)}
+        >
+          Hand in
+        </button>
+      )}
     </div>
   );
 }

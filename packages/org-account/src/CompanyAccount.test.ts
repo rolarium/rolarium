@@ -575,6 +575,10 @@ describe("callWorkflows", () => {
     await account.callConversation({ ...about, call: "open", ...find, id: "../x" });
     await account.callConversation({ ...about, call: "save", basedOn: 0, content: "x" });
     await account.callWorkflows({ ...about, call: "conversation", role: "qa" });
+    await account.callWorkflows({ call: "task-templates", role: "qa" });
+    await account.callWorkflows({ call: "new-task", role: "qa", template: "defect" });
+    await account.callWorkflows({ call: "create-task", role: "qa", run: "r-1", version: 1 });
+    await account.callWorkflows({ call: "create-task", role: "qa", run: "../x", version: 1 });
     await account.callWorkflows({ ...about, call: "draft", role: "qa", basedOn: 0, content: "x" });
     const path = "/api/workflow-conversations/r-1/draft";
     expect(requests).toEqual([
@@ -583,11 +587,14 @@ describe("callWorkflows", () => {
       `POST ${path}/tasks/read`,
       `PUT ${path}/draft`,
       `GET ${path}`,
+      "GET /api/task-templates",
+      "POST /api/task-drafts",
+      "POST /api/task-drafts/r-1/create",
       `PUT ${path}/draft`,
     ]);
     const elsewhere = { ...read, step: "../../users" };
     expect(await account.callConversation(elsewhere)).toEqual({ status: 0, body: null });
-    expect(requests).toHaveLength(6);
+    expect(requests).toHaveLength(9);
   });
 });
 

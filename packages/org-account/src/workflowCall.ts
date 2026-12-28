@@ -25,6 +25,17 @@ export function readWorkflowCall(value: unknown): WorkflowRequest | null {
       return { role, method: "GET", path: "/api/workflow-tasks" };
     case "runs":
       return { role, method: "GET", path: "/api/workflow-runs" };
+    case "task-templates":
+      return { role, method: "GET", path: "/api/task-templates" };
+    case "new-task": {
+      const { template, project } = call;
+      return { role, method: "POST", path: "/api/task-drafts", body: { template, project } };
+    }
+    case "create-task": {
+      const { run, version } = call;
+      if (!isId(run)) return null;
+      return { role, method: "POST", path: `/api/task-drafts/${run}/create`, body: { version } };
+    }
     case "run":
     case "cancel":
       if (!isId(call.run)) return null;

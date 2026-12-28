@@ -6,10 +6,11 @@ export const MAX_ANSWER_LENGTH = 50_000;
 
 export function messageOf({ status, body }: WorkflowAnswer): string {
   if (status === 0) return "The company server did not answer. Try again.";
-  const { error, missing, steps } = (body ?? {}) as {
+  const { error, missing, steps, problem } = (body ?? {}) as {
     readonly error?: unknown;
     readonly missing?: ReadonlyArray<string>;
     readonly steps?: ReadonlyArray<string>;
+    readonly problem?: string;
   };
   switch (error) {
     case "closed":
@@ -20,6 +21,14 @@ export function messageOf({ status, body }: WorkflowAnswer): string {
       return `Nobody in this project can do: ${steps?.join(", ")}. Ask a project admin to add someone with the right role.`;
     case "nowhere_to_publish":
       return `This project does not say where to publish: ${steps?.join(", ")}. Ask a project admin to choose a place.`;
+    case "not_created":
+      return problem === "unreachable"
+        ? "The place did not answer, and the task may be there already. Try again: it will not be created twice."
+        : publishingProblem(problem ?? "");
+    case "not_connected":
+      return "This project has no place for tasks. Ask a project admin to connect one.";
+    case "busy":
+      return "The task is being created. Wait a moment.";
     case "outdated":
       return "It changed while you were working on it. Try again.";
     case "own_work":
@@ -51,7 +60,7 @@ export function publishingProblem(problem: string): string {
     case "access_denied":
       return "The connection's key was refused: it may have expired or lack a permission. Ask your admin.";
     case "refused":
-      return "It was not accepted there: that place may require more information than this workflow gives. Ask your admin.";
+      return "It was not accepted there: that place may require information that nobody gave it. Ask your admin.";
     default:
       return "The place did not answer. Try again later.";
   }
