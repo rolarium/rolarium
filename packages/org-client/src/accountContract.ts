@@ -46,7 +46,8 @@ export const WORKFLOWS_PATH = "/api/rolarium/workflows";
  */
 export type WorkflowCall = { readonly role: string } & (
   | { readonly call: "list" | "tasks" | "runs" }
-  | { readonly call: "run" | "cancel"; readonly run: string }
+  /** `publish` tries again after a failure. */
+  | { readonly call: "run" | "cancel" | "publish"; readonly run: string }
   | {
       readonly call: "start";
       readonly workflow: string;

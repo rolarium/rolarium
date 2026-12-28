@@ -233,10 +233,33 @@ it("starts a workflow from a button and answers the steps that wait", async () =
     workflow: "PRD",
     openedAt: "2026-12-28T08:00:00Z",
     ownWork: false,
+    previews: [],
   };
+  const published = { position: 2, step: "Publish", title: "SSO", problem: null };
+  const publications = [
+    { ...published, view: null, place: "Docs · full", url: null, document: "SSO.md" },
+    { ...published, view: "official", place: "Wiki", url: "https://wiki.example/1", document: "1" },
+  ];
+  const failure = {
+    ...published,
+    view: "official",
+    place: "Wiki",
+    problem: "conflict",
+    title: null,
+  };
+  let runStatus = "not_published";
+  const official = { view: "official", place: "Wiki", title: "SSO", markdown: "The public part" };
   let tasks: Array<unknown> = [
     { ...task, position: 0, type: "chat", title: "Write", content: "Write about SSO" },
     { ...task, position: 1, type: "approval", title: "Check", content: "Mine", ownWork: true },
+    {
+      ...task,
+      position: 3,
+      type: "approval",
+      title: "Decide",
+      content: "All",
+      previews: [official],
+    },
   ];
   const calls: Array<WorkflowCall> = [];
   const writing = { ...EMPTY_STEP };
@@ -251,7 +274,18 @@ it("starts a workflow from a button and answers the steps that wait", async () =
       return { status: 200, body: { startable, projects } };
     }
     if (call.call === "tasks") return { status: 200, body: { tasks, more: false } };
-    if (call.call === "runs") return { status: 200, body: { runs: [], more: false } };
+    if (call.call === "runs") {
+      const run = { id: "r1", name: "PRD", startedAt: task.openedAt };
+      const runs = [
+        { ...run, id: "r2", status: "completed" },
+        { ...run, status: runStatus },
+      ];
+      return { status: 200, body: { runs, more: false } };
+    }
+    if (call.call === "run") {
+      const failed = runStatus === "not_published";
+      return { status: 200, body: { tasks: [], publications: failed ? [failure] : publications } };
+    }
     if (call.call === "conversation") return { status: 200, body: writing };
     calls.push(call);
     if (call.call === "draft") {
@@ -262,6 +296,7 @@ it("starts a workflow from a button and answers the steps that wait", async () =
       return { status: 422, body: { error: "incomplete", missing: ["title", "Goal"] } };
     }
     if (call.call === "answer") tasks = [];
+    if (call.call === "publish") runStatus = "completed";
     return { status: call.call === "start" ? 201 : 204, body: null };
   });
   const home = {
@@ -298,7 +333,17 @@ it("starts a workflow from a button and answers the steps that wait", async () =
   await page.getByRole("button", { name: "Open To do" }).click();
 
   await expect.element(page.getByText(/^Someone else must approve this/)).toBeVisible();
-  await expect.element(page.getByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  const mine = page.getByRole("article", { name: "Check" });
+  await expect.element(mine.getByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  await page.getByText("View “official” · Wiki").first().click();
+  await expect.element(page.getByText("The public part")).toBeVisible();
+
+  // It opens by itself: this person has something to do.
+  await expect.element(page.getByText(/^Someone changed it there/)).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  const link = page.getByRole("link", { name: "SSO" });
+  await expect.element(link).toHaveAttribute("href", "https://wiki.example/1");
+  await expect.element(page.getByText("(SSO.md)")).toBeVisible();
   await page.getByRole("button", { name: "Write it with the agent" }).click();
   expect(openStep).toHaveBeenCalledWith({
     run: "r1",
@@ -321,6 +366,7 @@ it("starts a workflow from a button and answers the steps that wait", async () =
   // How often it saves meanwhile depends on the clock.
   expect(calls.filter(({ call }) => call !== "draft")).toEqual([
     { role, call: "start", workflow: "prd", version: 3, input: { topic: "SSO" }, project: "p2" },
+    { role, call: "publish", run: "r1" },
     { role, call: "answer", run: "r1", position: 0, outcome: "done", result: "Too short" },
     { role, call: "answer", run: "r1", position: 0, outcome: "done", result: "The text" },
   ]);

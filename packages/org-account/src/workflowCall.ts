@@ -33,6 +33,9 @@ export function readWorkflowCall(value: unknown): WorkflowRequest | null {
         method: call.call === "run" ? "GET" : "DELETE",
         path: `/api/workflow-runs/${call.run}`,
       };
+    case "publish":
+      if (!isId(call.run)) return null;
+      return { role, method: "POST", path: `/api/workflow-runs/${call.run}/publish`, body: {} };
     case "start": {
       const { workflow, version, input, project } = call;
       if (!isId(workflow)) return null;
