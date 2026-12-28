@@ -7,6 +7,8 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { startEngineAccount } from "../../../packages/org-account/src/EngineAccount.ts";
 import { ACCOUNT_PATH, WORKFLOWS_PATH } from "../../../packages/org-client/src/accountContract.ts";
+import { startProjectTools } from "../../../packages/org-policy/src/projectTools.ts";
+import { activeRoleLimits } from "../../../packages/org-policy/src/limitsFile.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 
 const answer = (value: unknown, status = 200) =>
@@ -21,8 +23,10 @@ const authorized = Effect.fnUntraced(function* (request: HttpServerRequest.HttpS
 
 /** The company account for a browser: see `EngineAccount`. */
 export const layer = Layer.unwrap(
-  Effect.sync(() => {
+  Effect.promise(async () => {
     const account = startEngineAccount();
+    // Undefined only without a company server: then there are no workflows either.
+    if (activeRoleLimits() !== undefined) await startProjectTools();
     const route = (method: "GET" | "POST") =>
       HttpRouter.add(
         method,

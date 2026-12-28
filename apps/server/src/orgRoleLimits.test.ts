@@ -10,8 +10,11 @@ import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 
 import { LimitsWriter } from "../../../packages/org-policy/src/limitsFile.ts";
+import { startProjectTools } from "../../../packages/org-policy/src/projectTools.ts";
+import { stepThreadId } from "../../../packages/org-policy/src/stepThread.ts";
 import type { RoleLimits } from "../../../packages/org-policy/src/roleLimits.ts";
 import { resolveAgentTools } from "./mcp/resolveAgentTools.ts";
+import { claudeMcpQueryOverrides } from "./orchestration-v2/Adapters/ClaudeAdapter.ts";
 import { applyRoleLimits } from "./orchestration-v2/RuntimePolicy.ts";
 
 const role: RoleLimits = {
@@ -57,29 +60,48 @@ describe("role limits", () => {
     }),
   );
 
-  it("gives a session only the role's MCP servers", () => {
-    const transport = { type: "http" as const, url: "https://example.test/mcp", headers: [] };
-    const settings = {
-      ...DEFAULT_SERVER_SETTINGS,
-      mcpServers: {
-        crm: { enabled: true, transport },
-        personal: { enabled: true, transport },
-      },
-    } as typeof DEFAULT_SERVER_SETTINGS;
-    const names = () => resolveAgentTools(settings, null).servers.map(({ name }) => name);
-    assert.deepEqual(names(), ["crm", "personal"]);
+  it.effect("gives a session only the role's MCP servers", () =>
+    Effect.gen(function* () {
+      const transport = { type: "http" as const, url: "https://example.test/mcp", headers: [] };
+      const settings = {
+        ...DEFAULT_SERVER_SETTINGS,
+        mcpServers: {
+          crm: { enabled: true, transport },
+          personal: { enabled: true, transport },
+        },
+      } as typeof DEFAULT_SERVER_SETTINGS;
+      const names = () => resolveAgentTools(settings, null).servers.map(({ name }) => name);
+      assert.deepEqual(names(), ["crm", "personal"]);
 
-    const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rolarium-server-"));
-    const before = { ...process.env };
-    try {
-      const writer = new LimitsWriter();
-      writer.open(NodePath.join(folder, "limits"));
-      assert.deepEqual(names(), []);
-      writer.write(role, Number.MAX_SAFE_INTEGER);
-      assert.deepEqual(names(), ["crm"]);
-    } finally {
-      process.env = before;
-      NodeFS.rmSync(folder, { recursive: true });
-    }
-  });
+      const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "rolarium-server-"));
+      const before = { ...process.env };
+      try {
+        const writer = new LimitsWriter();
+        writer.open(NodePath.join(folder, "limits"));
+        assert.deepEqual(names(), []);
+        writer.write(role, Number.MAX_SAFE_INTEGER);
+        assert.deepEqual(names(), ["crm"]);
+        // A conversation about a workflow step also gets our own server, whatever the role lists.
+        yield* Effect.promise(startProjectTools);
+        const thread = stepThreadId(
+          { run: "0f8fad5b-d9cb-469f-a165-70867728950e", step: "draft" },
+          "00000000",
+        );
+        const tools = resolveAgentTools(settings, null, undefined, thread);
+        assert.deepEqual(
+          tools.servers.map(({ name }) => name),
+          ["crm", "rolarium-project"],
+        );
+        const { allowedTools = [] } = claudeMcpQueryOverrides({
+          mcpSession: { endpoint: "", authorizationHeader: "", tools } as never,
+          readOnlySandbox: false,
+        });
+        assert.include(allowedTools, "mcp__rolarium-project__*");
+        assert.notInclude(allowedTools, "mcp__crm__*");
+      } finally {
+        process.env = before;
+        NodeFS.rmSync(folder, { recursive: true });
+      }
+    }),
+  );
 });

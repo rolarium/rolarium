@@ -3,7 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { callWorkflows } from "./account";
-import type { WorkflowAnswer, WorkflowCall } from "./accountContract";
+import type { WorkflowCall } from "./accountContract";
 import {
   BackButton,
   ErrorText,
@@ -15,7 +15,9 @@ import {
   type Values,
 } from "./form";
 import type { ButtonField, RoleButton } from "./roleConfig";
-import { draftHref, MAX_PROMPT_LENGTH, type Role } from "./roles";
+import type { Role } from "./roles";
+import { StepDraft } from "./StepDraft";
+import { MAX_ANSWER_LENGTH, messageOf, TooLong } from "./workflowText";
 
 /** What `server/src/workflows.ts` of the platform repository answers. */
 interface Startable {
@@ -25,9 +27,24 @@ interface Startable {
   readonly fields: ReadonlyArray<ButtonField>;
 }
 
+interface ProjectChoice {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** What T3 Code needs to open the conversation about a step. */
+export interface StepToOpen {
+  readonly run: string;
+  readonly step: string;
+  readonly title: string;
+  readonly openedAt: string;
+}
+
 interface Task {
   readonly runId: string;
   readonly position: number;
+  readonly stepId: string;
+  readonly project: string | null;
   readonly workflow: string;
   readonly type: "chat" | "approval";
   readonly title: string;
@@ -53,8 +70,6 @@ interface RunStep {
   readonly result: string | null;
 }
 
-/** The limit the company server puts on what a person writes. */
-const MAX_ANSWER_LENGTH = 20_000;
 const POLL_MS = 15_000;
 /** The server opens the next step a moment after an answer. */
 const NEXT_STEP_MS = 1_500;
@@ -73,26 +88,6 @@ const STATUSES: Record<Run["status"], string> = {
 
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 const formatDate = (value: string) => dateFormat.format(new Date(value));
-
-function messageOf({ status, body }: WorkflowAnswer): string {
-  if (status === 0) return "The company server did not answer. Try again.";
-  const { error, missing } = (body ?? {}) as {
-    readonly error?: unknown;
-    readonly missing?: ReadonlyArray<string>;
-  };
-  switch (error) {
-    case "closed":
-      return "This step is already closed.";
-    case "incomplete":
-      return `Not complete yet. Still to write: ${missing?.join(", ")}.`;
-    case "own_work":
-      return "Someone else must approve this: you started it or worked on it.";
-    case "not_found":
-      return "This is no longer available for your role.";
-    default:
-      return "Something went wrong. Try again.";
-  }
-}
 
 /** Asks as the role shown, now, every few seconds and when the window comes back in front. */
 function usePolled<T>(role: string, call: "list" | "tasks" | "runs") {
@@ -137,23 +132,34 @@ export function StartWorkflow({
   readonly onBack: () => void;
 }) {
   const router = useRouter();
-  const { data, error, reload } = usePolled<{ readonly startable: ReadonlyArray<Startable> }>(
-    role.id,
-    "list",
-  );
+  const { data, error, reload } = usePolled<{
+    readonly startable: ReadonlyArray<Startable>;
+    readonly projects: ReadonlyArray<ProjectChoice>;
+  }>(role.id, "list");
   const [values, setValues] = useState<Values>({});
+  const [project, setProject] = useState("");
   const [state, setState] = useState<"editing" | "sending" | "started">("editing");
   const [problem, setProblem] = useState<string>();
   const workflow = data?.startable.find(({ id }) => id === workflowId);
   const tasks = role.screens.find(({ content }) => content === "workflow-tasks");
   const fields = workflow?.fields ?? [];
+  const projects = data?.projects ?? [];
+  const chosen = projects.length === 1 ? projects[0] : projects.find(({ id }) => id === project);
+  const noProject = projects.length > 1 && !chosen;
   const tooLong = fields.find(({ id }) => (values[id]?.length ?? 0) > MAX_ANSWER_LENGTH);
 
   const start = async ({ id, version }: Startable) => {
     setState("sending");
     setProblem(undefined);
     const input = Object.fromEntries(fields.map((field) => [field.id, values[field.id] ?? ""]));
-    const call: WorkflowCall = { role: role.id, call: "start", workflow: id, version, input };
+    const call: WorkflowCall = {
+      role: role.id,
+      call: "start",
+      workflow: id,
+      version,
+      input,
+      project: chosen?.id,
+    };
     const answer = await callWorkflows(call);
     if (answer.status === 201) return setState("started");
     setState("editing");
@@ -199,6 +205,26 @@ export function StartWorkflow({
         </>
       ) : workflow ? (
         <>
+          {projects.length > 1 ? (
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              Project
+              <select
+                required
+                className={FIELD_CLASS}
+                value={chosen?.id ?? ""}
+                onChange={(event) => setProject(event.currentTarget.value)}
+              >
+                <option value="" disabled>
+                  Choose a project
+                </option>
+                {projects.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <Fields
             fields={fields}
             values={values}
@@ -208,7 +234,12 @@ export function StartWorkflow({
           {problem ? <ErrorText>{problem}</ErrorText> : null}
           <button
             type="submit"
-            disabled={state === "sending" || isIncomplete(fields, values) || tooLong !== undefined}
+            disabled={
+              state === "sending" ||
+              noProject ||
+              isIncomplete(fields, values) ||
+              tooLong !== undefined
+            }
             className={`${PRIMARY_CLASS} self-start`}
           >
             Start
@@ -225,16 +256,16 @@ export function StartWorkflow({
   );
 }
 
-function TooLong({ what, text }: { readonly what: string; readonly text: string }) {
-  return (
-    <ErrorText>
-      “{what}” is too long: remove at least {text.length - MAX_ANSWER_LENGTH} characters.
-    </ErrorText>
-  );
-}
-
 /** The steps waiting for the role, and what the person started. */
-export function WorkflowTasks({ role, title }: { readonly role: Role; readonly title: string }) {
+export function WorkflowTasks({
+  role,
+  title,
+  onOpenStep,
+}: {
+  readonly role: Role;
+  readonly title: string;
+  readonly onOpenStep: (step: StepToOpen) => Promise<boolean>;
+}) {
   const tasks = usePolled<{ readonly tasks: ReadonlyArray<Task>; readonly more: boolean }>(
     role.id,
     "tasks",
@@ -271,6 +302,7 @@ export function WorkflowTasks({ role, title }: { readonly role: Role; readonly t
             role={role}
             task={task}
             onAnswered={changed}
+            onOpenStep={onOpenStep}
           />
         ))}
         {tasks.data?.more ? (
@@ -306,41 +338,14 @@ function TaskCard({
   role,
   task,
   onAnswered,
+  onOpenStep,
 }: {
   readonly role: Role;
   readonly task: Task;
   readonly onAnswered: () => void;
+  readonly onOpenStep: (step: StepToOpen) => Promise<boolean>;
 }) {
-  const router = useRouter();
-  const [result, setResult] = useState("");
-  const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  const [copied, setCopied] = useState(false);
-  const { runId: run, position, type, content } = task;
-  const isChat = type === "chat";
-  const label = isChat ? "Result" : "Comment";
-  const tooLong = result.length > MAX_ANSWER_LENGTH;
-
-  const answer = async (outcome: Outcome) => {
-    setSending(true);
-    setProblem(undefined);
-    const call: WorkflowCall = {
-      role: role.id,
-      call: "answer",
-      run,
-      position,
-      outcome,
-      result,
-    };
-    const sent = await callWorkflows(call);
-    if (sent.status !== 204) {
-      setSending(false);
-      setProblem(messageOf(sent));
-    }
-    // Once answered it leaves the list: until then nobody can answer twice.
-    onAnswered();
-  };
-
+  const { type, content } = task;
   return (
     <article
       aria-label={task.title}
@@ -349,7 +354,7 @@ function TaskCard({
       <header>
         <h3 className="font-medium">{task.title}</h3>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          {task.workflow} · {formatDate(task.openedAt)}
+          {[task.project, task.workflow, formatDate(task.openedAt)].filter(Boolean).join(" · ")}
         </p>
       </header>
       <p className="max-h-80 overflow-y-auto rounded-md bg-muted px-3 py-2 text-sm whitespace-pre-wrap">
@@ -359,84 +364,128 @@ function TaskCard({
         <p className="text-sm text-muted-foreground">
           Someone else must approve this: you started it or worked on it.
         </p>
+      ) : type === "chat" ? (
+        <WriteStep role={role} task={task} onAnswered={onAnswered} onOpenStep={onOpenStep} />
       ) : (
-        <>
-          {isChat ? (
-            <div className="flex flex-wrap items-center gap-3">
-              {content.length <= MAX_PROMPT_LENGTH ? (
-                <button
-                  type="button"
-                  className={SECONDARY_CLASS}
-                  onClick={() => router.history.push(draftHref(content))}
-                >
-                  Open the draft in the chat
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className={SECONDARY_CLASS}
-                  onClick={() =>
-                    void navigator.clipboard.writeText(content).then(
-                      () => setCopied(true),
-                      () => setProblem("Copying did not work. Select the text and copy it."),
-                    )
-                  }
-                >
-                  {copied ? "Copied" : "Copy the request"}
-                </button>
-              )}
-              <p className="text-sm text-muted-foreground">
-                {content.length <= MAX_PROMPT_LENGTH
-                  ? "Then come back here and paste the result."
-                  : "It is long: paste it into a new chat, then paste the result here."}
-              </p>
-            </div>
-          ) : null}
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
-            {label}
-            <textarea
-              rows={isChat ? 6 : 3}
-              className={FIELD_CLASS}
-              value={result}
-              onChange={(event) => setResult(event.currentTarget.value)}
-            />
-          </label>
-          {tooLong ? <TooLong what={label} text={result} /> : null}
-          {problem ? <ErrorText>{problem}</ErrorText> : null}
-          <div className="flex flex-wrap gap-3">
-            {isChat ? (
-              <button
-                type="button"
-                className={PRIMARY_CLASS}
-                disabled={sending || tooLong || !result.trim()}
-                onClick={() => void answer("done")}
-              >
-                Hand in
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className={PRIMARY_CLASS}
-                  disabled={sending || tooLong}
-                  onClick={() => void answer("approved")}
-                >
-                  Approve
-                </button>
-                <button
-                  type="button"
-                  className={SECONDARY_CLASS}
-                  disabled={sending || tooLong}
-                  onClick={() => void answer("rejected")}
-                >
-                  Reject
-                </button>
-              </>
-            )}
-          </div>
-        </>
+        <Approval role={role} task={task} onAnswered={onAnswered} />
       )}
     </article>
+  );
+}
+
+function WriteStep({
+  role,
+  task,
+  onAnswered,
+  onOpenStep,
+}: {
+  readonly role: Role;
+  readonly task: Task;
+  readonly onAnswered: () => void;
+  readonly onOpenStep: (step: StepToOpen) => Promise<boolean>;
+}) {
+  const [opening, setOpening] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const { runId: run, stepId: step, title, openedAt } = task;
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          className={PRIMARY_CLASS}
+          disabled={opening}
+          onClick={() => {
+            setOpening(true);
+            setFailed(false);
+            void onOpenStep({ run, step, title, openedAt })
+              .catch(() => false)
+              .then((opened) => {
+                setOpening(false);
+                setFailed(!opened);
+              });
+          }}
+        >
+          Write it with the agent
+        </button>
+        {writing ? null : (
+          <button type="button" className={SECONDARY_CLASS} onClick={() => setWriting(true)}>
+            Open the draft here
+          </button>
+        )}
+      </div>
+      {failed ? <ErrorText>The chat did not open. Try again.</ErrorText> : null}
+      {writing ? <StepDraft role={role} run={run} step={step} onHandedIn={onAnswered} /> : null}
+    </>
+  );
+}
+
+function Approval({
+  role,
+  task,
+  onAnswered,
+}: {
+  readonly role: Role;
+  readonly task: Task;
+  readonly onAnswered: () => void;
+}) {
+  const [comment, setComment] = useState("");
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const { runId: run, position } = task;
+  const tooLong = comment.length > MAX_ANSWER_LENGTH;
+
+  const answer = async (outcome: "approved" | "rejected") => {
+    setSending(true);
+    setProblem(undefined);
+    const sent = await callWorkflows({
+      role: role.id,
+      call: "answer",
+      run,
+      position,
+      outcome,
+      result: comment,
+    });
+    if (sent.status !== 204) {
+      setSending(false);
+      setProblem(messageOf(sent));
+    }
+    // Once answered it leaves the list: until then nobody can answer twice.
+    onAnswered();
+  };
+
+  return (
+    <>
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Comment
+        <textarea
+          rows={3}
+          className={FIELD_CLASS}
+          value={comment}
+          onChange={(event) => setComment(event.currentTarget.value)}
+        />
+      </label>
+      {tooLong ? <TooLong what="Comment" text={comment} /> : null}
+      {problem ? <ErrorText>{problem}</ErrorText> : null}
+      <div className="flex flex-wrap gap-3">
+        <button
+          type="button"
+          className={PRIMARY_CLASS}
+          disabled={sending || tooLong}
+          onClick={() => void answer("approved")}
+        >
+          Approve
+        </button>
+        <button
+          type="button"
+          className={SECONDARY_CLASS}
+          disabled={sending || tooLong}
+          onClick={() => void answer("rejected")}
+        >
+          Reject
+        </button>
+      </div>
+    </>
   );
 }
 

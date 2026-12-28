@@ -51,7 +51,11 @@ import {
   refuseToolInput,
   refuseToolOutput,
 } from "../../../org-policy/src/documentGuard.ts";
-import { allowsCopilotTool, toolRefusal } from "../../../org-policy/src/roleLimits.ts";
+import {
+  allowsCopilotTool,
+  PROJECT_SERVER,
+  toolRefusal,
+} from "../../../org-policy/src/roleLimits.ts";
 import { CopilotProviderCapabilities } from "./capabilities.ts";
 import { copilotImages } from "./images.ts";
 import { makeMcpSignIn } from "./mcpSignIn.ts";
@@ -1959,7 +1963,7 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
             return false;
           switch (promptRequest?.kind) {
             case "mcp":
-              return promptRequest.serverName === T3_MCP_SERVER;
+              return [T3_MCP_SERVER, PROJECT_SERVER].includes(promptRequest.serverName);
             // Accepting edits leaves the folder out of Copilot's own list, which would open it to writes.
             case "read":
               return isAttachment(promptRequest.resolvedPath ?? promptRequest.path);

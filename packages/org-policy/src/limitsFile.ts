@@ -2,8 +2,9 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 
+import { type ConversationAnswer, type ConversationCall, NO_ANSWER } from "./conversationCall.ts";
 import { BLOCKED, type DocumentAnswer, type DocumentCheck } from "./documentCheck.ts";
-import { askDocumentEndpoint } from "./documentEndpoint.ts";
+import { askConversationEndpoint, askDocumentEndpoint } from "./documentEndpoint.ts";
 import type { RoleLimits } from "./roleLimits.ts";
 import { configuredServerUrl } from "./serverUrl.ts";
 
@@ -16,7 +17,7 @@ interface Content {
   readonly expiresAt: number;
   /** Null while no agent may start. */
   readonly role: RoleLimits | null;
-  /** Where to ask about documents. Signed with the rest, so an agent cannot answer in its place. */
+  /** Where to ask about documents and workflow steps. Signed with the rest, so an agent cannot answer in its place. */
   readonly documents?: string | undefined;
 }
 
@@ -126,6 +127,14 @@ let askAboutDocument = async (document: DocumentCheck): Promise<DocumentAnswer> 
   return endpoint === undefined ? BLOCKED : askDocumentEndpoint(endpoint, document);
 };
 
+let askAboutConversation = async (call: ConversationCall): Promise<ConversationAnswer> => {
+  const endpoint = readDesktop()?.documents;
+  return endpoint === undefined ? NO_ANSWER : askConversationEndpoint(endpoint, call);
+};
+
+/** Asks the company server what a conversation about a workflow step needs. */
+export const callConversation = (call: ConversationCall) => askAboutConversation(call);
+
 /** Asks the company server about a document. Whatever goes wrong, the answer is to block it. */
 export const checkDocument = (document: DocumentCheck) => askAboutDocument(document);
 
@@ -133,9 +142,11 @@ export const checkDocument = (document: DocumentCheck) => askAboutDocument(docum
 export function setActiveAccount(account: {
   readonly limits: () => RoleLimits | null;
   readonly checkDocument: typeof checkDocument;
+  readonly callConversation: typeof callConversation;
 }): void {
   readActive = account.limits;
   askAboutDocument = account.checkDocument;
+  askAboutConversation = account.callConversation;
 }
 
 /** Whether a desktop app started this process and sends it the limits. */

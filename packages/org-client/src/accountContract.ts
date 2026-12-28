@@ -52,6 +52,17 @@ export type WorkflowCall = { readonly role: string } & (
       readonly workflow: string;
       readonly version: number;
       readonly input: Readonly<Record<string, string>>;
+      /** Needed only from someone who is in more than one. */
+      readonly project?: string | undefined;
+    }
+  | { readonly call: "conversation"; readonly run: string; readonly step: string }
+  | {
+      readonly call: "draft";
+      readonly run: string;
+      readonly step: string;
+      /** The version of the draft that `content` replaces. */
+      readonly basedOn: number;
+      readonly content: string;
     }
   | {
       readonly call: "answer";

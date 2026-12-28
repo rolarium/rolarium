@@ -4,6 +4,11 @@ import type { AccountState, WorkflowAnswer } from "@rolarium/client/account";
 import { readRoleLimits, type RoleLimits } from "@rolarium/policy";
 import type { Relay } from "@rolarium/policy/claude-access";
 import {
+  type ConversationAnswer,
+  type ConversationCall,
+  NO_ANSWER,
+} from "@rolarium/policy/conversation";
+import {
   BLOCKED,
   type DocumentAnswer,
   type DocumentCheck,
@@ -13,7 +18,7 @@ import {
 import { requestLoginCode } from "./loopbackLogin.ts";
 import type { Forward, Gateway } from "./relay.ts";
 import { isRecord, type VerifiedRoles, verifyRoles } from "./signedRoles.ts";
-import { readWorkflowCall } from "./workflowCall.ts";
+import { conversationRequest, readWorkflowCall, type WorkflowRequest } from "./workflowCall.ts";
 
 const ROLES_PATH = "/api/me/signed-roles";
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -220,7 +225,17 @@ export class CompanyAccount {
   /** Asks the company server about workflows. Null when the page asked for something else. */
   async callWorkflows(call: unknown): Promise<WorkflowAnswer | null> {
     const request = readWorkflowCall(call);
-    if (!request) return null;
+    return request && this.#send(request);
+  }
+
+  /** For an agent, which works as the active role. */
+  async callConversation(call: ConversationCall): Promise<ConversationAnswer> {
+    const role = this.#activeRoleId;
+    const request = role === null ? null : conversationRequest(role, call);
+    return request ? this.#send(request) : NO_ANSWER;
+  }
+
+  async #send(request: WorkflowRequest): Promise<WorkflowAnswer> {
     const session = this.#session;
     if (!session) return { status: 401, body: null };
     const { role, method, path, body } = request;

@@ -7,7 +7,12 @@ import * as NodePath from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { DocumentAnswer, DocumentCheck } from "./documentCheck.ts";
-import { askDocumentEndpoint, startDocumentEndpoint } from "./documentEndpoint.ts";
+import type { ConversationCall } from "./conversationCall.ts";
+import {
+  askConversationEndpoint,
+  askDocumentEndpoint,
+  startDocumentEndpoint,
+} from "./documentEndpoint.ts";
 import {
   claudeGuard,
   type GuardContext,
@@ -56,6 +61,7 @@ beforeEach(() => {
     answered: true,
   });
   setActiveAccount({
+    callConversation: async () => ({ status: 0, body: null }),
     limits: () => null,
     checkDocument: (check) => {
       checks.push(check);
@@ -230,13 +236,19 @@ it("does nothing without a company server", () => {
 describe("the desktop app's endpoint", () => {
   const document = { sha256: "a", destination: "claudeAgent", kind: "document" } as const;
   const blocked = { decision: "block", answered: false };
+  const echo = async (call: ConversationCall) => ({ status: 200, body: call.call });
 
   it("passes decisions on, only to who knows the address", async () => {
     let answer: DocumentAnswer = { decision: "allow", answered: true };
-    const endpoint = await startDocumentEndpoint(async () => answer);
+    const endpoint = await startDocumentEndpoint(async () => answer, echo);
     expect(await askDocumentEndpoint(endpoint.url, document)).toEqual(answer);
     answer = { decision: "block", answered: false };
     expect(await askDocumentEndpoint(endpoint.url, document)).toEqual(blocked);
+    const read = { call: "read", run: "r", step: "s" } as const;
+    expect(await askConversationEndpoint(endpoint.url, read)).toEqual({
+      status: 200,
+      body: "read",
+    });
     const guessed = `${new URL(endpoint.url).origin}/other`;
     expect(await askDocumentEndpoint(guessed, document)).toEqual(blocked);
     endpoint.close();
@@ -248,7 +260,7 @@ describe("the desktop app's endpoint", () => {
     try {
       const writer = new LimitsWriter();
       const answer = { decision: "allow", answered: true } as const;
-      const endpoint = await startDocumentEndpoint(async () => answer);
+      const endpoint = await startDocumentEndpoint(async () => answer, echo);
       writer.documents = endpoint.url;
       vi.resetModules();
       const { checkDocument } = await import("./limitsFile.ts");
@@ -265,7 +277,7 @@ describe("the desktop app's endpoint", () => {
   });
 
   it("blocks when the check breaks", async () => {
-    const endpoint = await startDocumentEndpoint(() => Promise.reject(new Error("broken")));
+    const endpoint = await startDocumentEndpoint(() => Promise.reject(new Error("broken")), echo);
     expect(await askDocumentEndpoint(endpoint.url, document)).toEqual(blocked);
     endpoint.close();
   });

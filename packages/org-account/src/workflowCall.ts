@@ -1,8 +1,9 @@
 import type { WorkflowCall } from "@rolarium/client/account";
+import type { ConversationCall } from "@rolarium/policy/conversation";
 
 export interface WorkflowRequest {
   readonly role: string;
-  readonly method: "GET" | "POST" | "DELETE";
+  readonly method: "GET" | "POST" | "PUT" | "DELETE";
   readonly path: string;
   readonly body?: unknown;
 }
@@ -33,16 +34,51 @@ export function readWorkflowCall(value: unknown): WorkflowRequest | null {
         path: `/api/workflow-runs/${call.run}`,
       };
     case "start": {
-      const { workflow, version, input } = call;
+      const { workflow, version, input, project } = call;
       if (!isId(workflow)) return null;
       const path = `/api/workflows/${workflow}/runs`;
-      return { role, method: "POST", path, body: { version, input } };
+      return { role, method: "POST", path, body: { version, input, project } };
     }
     case "answer": {
       const { run, position, outcome, result } = call;
       if (!isId(run) || !Number.isSafeInteger(position)) return null;
       const path = `/api/workflow-tasks/${run}/${String(position)}`;
       return { role, method: "POST", path, body: { outcome, result } };
+    }
+    case "conversation":
+    case "draft": {
+      const { run, step, basedOn, content } = call;
+      return conversationRequest(
+        role,
+        call.call === "draft"
+          ? ({ run, step, call: "save", basedOn, content } as ConversationCall)
+          : ({ run, step, call: "read" } as ConversationCall),
+      );
+    }
+    default:
+      return null;
+  }
+}
+
+/** The request for what an agent, or the page next to it, asked about a workflow step. */
+export function conversationRequest(role: string, call: ConversationCall): WorkflowRequest | null {
+  if (!isId(call.run) || !isId(call.step)) return null;
+  const path = `/api/workflow-conversations/${call.run}/${call.step}`;
+  switch (call.call) {
+    case "read":
+      return { role, method: "GET", path };
+    case "save": {
+      const { basedOn, content } = call;
+      return { role, method: "PUT", path: `${path}/draft`, body: { basedOn, content } };
+    }
+    case "search": {
+      const { search, destination } = call;
+      const query = new URLSearchParams({ search, destination }).toString();
+      return { role, method: "GET", path: `${path}/documents?${query}` };
+    }
+    case "document": {
+      const { id, destination } = call;
+      return { role, method: "POST", path: `${path}/documents/read`, body: { id, destination } };
     }
     default:
       return null;

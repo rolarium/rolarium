@@ -52,6 +52,7 @@ beforeEach(async () => {
   active = role;
   checks = [];
   setActiveAccount({
+    callConversation: async () => ({ status: 0, body: null }),
     limits: () => active,
     checkDocument: async (check) => {
       checks.push(check);
@@ -108,7 +109,11 @@ it("starts OpenCode with our plugin only, and with nothing that reaches a model"
 });
 
 it("changes nothing without a company server", async () => {
-  setActiveAccount({ limits: () => undefined as never, checkDocument: async () => ({}) as never });
+  setActiveAccount({
+    callConversation: async () => ({ status: 0, body: null }),
+    limits: () => undefined as never,
+    checkDocument: async () => ({}) as never,
+  });
   const own = { HOME: "/home/ada" };
   expect(await openCodeEnvironment(own)).toBe(own);
   expect(guardSession("free", { ...turn("openai/gpt"), policy: { cwd: null } })).toBeUndefined();

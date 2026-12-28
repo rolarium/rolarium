@@ -92,6 +92,12 @@ export function allowedTools(role: RoleLimits, server: string): RoleTools["allow
 /** The server T3 Code itself gives every agent. The role lists only the others. */
 const T3_SERVER = "t3-code";
 
+/**
+ * The server this app gives to a conversation about a workflow step (`projectTools.ts`). Every
+ * role may use it: the company server checks each request.
+ */
+export const PROJECT_SERVER = "rolarium-project";
+
 /** T3 Code's tools that bring here what another agent has read, or start one to ask it. */
 const OTHER_CONVERSATIONS =
   /^t3_(thread_(read|search|launch|send|send_attachments|wait|fork|merge_back|import|handoff|transfers?)|workflow)$/;
@@ -102,6 +108,7 @@ const toCallName = (name: string) => name.replaceAll(/[^a-zA-Z0-9_-]/g, "_");
 function allowsCall(role: RoleLimits, call: string, separator: string): boolean {
   const t3 = `${T3_SERVER}${separator}`;
   if (call.startsWith(t3)) return !OTHER_CONVERSATIONS.test(call.slice(t3.length));
+  if (call.startsWith(`${PROJECT_SERVER}${separator}`)) return true;
   return role.tools.some(({ server, allow }) => {
     const prefix = `${toCallName(server)}${separator}`;
     if (!call.startsWith(prefix)) return false;
@@ -146,10 +153,9 @@ export function allowsOpenCodeTool(
   },
 ): boolean {
   const { tool, server, name, input } = call;
+  const unmarked = (marked: string) => toCallName(marked.replace(/^t3u-[0-9a-f]{8}-/, ""));
   const ofRole = (marked: string) =>
-    role.tools.filter(
-      (rule) => toCallName(rule.server) === toCallName(marked.replace(/^t3u-[0-9a-f]{8}-/, "")),
-    );
+    role.tools.filter((rule) => toCallName(rule.server) === unmarked(marked));
   if (tool === "opencode_read_mcp_resource") {
     const from = isRecord(input) ? input.server : undefined;
     return typeof from === "string" && ofRole(from).some(({ allow }) => allow === "all");
@@ -158,6 +164,7 @@ export function allowsOpenCodeTool(
   if (/^t3-code-[0-9a-f]{16}$/.test(server)) {
     return name !== undefined && !OTHER_CONVERSATIONS.test(name);
   }
+  if (unmarked(server) === PROJECT_SERVER) return true;
   return ofRole(server).some(
     ({ allow }) => allow === "all" || (name !== undefined && allow.includes(name)),
   );

@@ -11,6 +11,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { activeRoleLimits } from "../../../../packages/org-policy/src/limitsFile.ts";
+import { noteDestination } from "../../../../packages/org-policy/src/projectTools.ts";
 import {
   allowsProvider,
   limitRuntimeMode,
@@ -274,13 +275,17 @@ export const layerFromProjectStore: Layer.Layer<
         });
         const role = activeRoleLimits();
         if (role === undefined) return resolved;
-        return yield* applyRoleLimits({
+        const limited = yield* applyRoleLimits({
           role,
           threadId: input.thread.id,
           driver: instance?.driverKind,
           supportedRuntimeModes,
           policy: resolved,
         });
+        if (instance) {
+          noteDestination(input.thread.id, instance.driverKind, input.modelSelection.model);
+        }
+        return limited;
       }),
     });
   }),
