@@ -513,6 +513,51 @@ describe("checkDocument", () => {
   });
 });
 
+describe("callWorkflows", () => {
+  it("reaches only the workflow addresses, as the role shown", async () => {
+    const account = start();
+    const list = { call: "list", role: "qa" };
+    expect(await account.callWorkflows(list)).toEqual({ status: 401, body: null });
+    await account.signIn();
+    requests = [];
+    for (const call of [
+      list,
+      { call: "tasks", role: "qa" },
+      { call: "runs", role: "qa" },
+      { call: "run", role: "qa", run: "r-1" },
+      { call: "cancel", role: "qa", run: "r-1" },
+      { call: "start", role: "qa", workflow: "prd", version: 1, input: {} },
+      { call: "answer", role: "qa", run: "r-1", position: 0, outcome: "done", result: "x" },
+    ]) {
+      expect((await account.callWorkflows(call))?.status).toBe(404);
+    }
+    expect(requests).toEqual([
+      "GET /api/workflows",
+      "GET /api/workflow-tasks",
+      "GET /api/workflow-runs",
+      "GET /api/workflow-runs/r-1",
+      "DELETE /api/workflow-runs/r-1",
+      "POST /api/workflows/prd/runs",
+      "POST /api/workflow-tasks/r-1/0",
+    ]);
+    for (const call of [
+      null,
+      { call: "list" },
+      { call: "list", role: "qa\r\nX: y" },
+      { call: "other", role: "qa" },
+      { call: "run", role: "qa", run: "../users" },
+      { call: "run", role: "qa", run: ".." },
+      { call: "start", role: "qa", workflow: "a/b" },
+      { call: "answer", role: "qa", run: "r-1", position: "../0" },
+    ]) {
+      expect(await account.callWorkflows(call)).toBeNull();
+    }
+    expect(requests).toHaveLength(7);
+    online = false;
+    expect(await account.callWorkflows(list)).toEqual({ status: 0, body: null });
+  });
+});
+
 describe("EngineAccount", () => {
   it("signs a local page in and limits the agents of this process", async () => {
     // The engine reads the real clock: a session that ends far from today.

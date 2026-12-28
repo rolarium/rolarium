@@ -1,34 +1,35 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
+import { ArrowRightIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useActiveRole } from "./activeRole";
-import type { Block, RoleButton } from "./roleConfig";
+import { BackButton, ErrorText, Fields, isIncomplete, PRIMARY_CLASS } from "./form";
+import type { Block, ButtonRun, RoleButton } from "./roleConfig";
 import {
   buildPrompt,
   canRun,
   draftHref,
-  findBlocksScreen,
+  findOwnScreen,
   MAX_PROMPT_LENGTH,
   type Role,
 } from "./roles";
+import { StartWorkflow, WorkflowTasks } from "./workflows";
 
-const FIELD_CLASS =
-  "w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring";
-
-/** The screens a role describes with blocks. */
+/** The screens a role describes with blocks, and the workflow steps waiting for it. */
 export function RoleHome() {
   const role = useActiveRole();
   const screenId = useRouterState({
     select: (state) => (state.location.search as { readonly screen?: unknown }).screen,
   });
-  const screen = role && findBlocksScreen(role, screenId);
+  const screen = role && findOwnScreen(role, screenId);
   if (!role) return null;
   return (
     // Covers T3 Code's thread list, which this role does not need here.
     <main className="visible fixed inset-0 z-60 overflow-y-auto scrollbar-gutter-both bg-background text-foreground">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 pt-20 pb-12">
-        {screen?.content ? (
+        {screen?.content === "workflow-tasks" ? (
+          <WorkflowTasks key={role.id} role={role} title={screen.label} />
+        ) : screen?.content ? (
           // Another role or screen starts from its own list.
           <BlocksScreen key={`${role.id}/${screen.id}`} role={role} {...screen.content} />
         ) : (
@@ -55,12 +56,20 @@ function BlocksScreen({
   const open = blocks
     .flatMap((block) => (block.type === "buttons" ? block.buttons : []))
     .find((button) => button.id === openId);
-  if (open) return <ButtonForm key={open.id} button={open} onBack={() => setOpenId(null)} />;
-  const start = (button: RoleButton) => {
-    const prompt = buildPrompt(button.run, {});
-    if (button.fields.length === 0 && prompt.length <= MAX_PROMPT_LENGTH) {
+  if (open) {
+    const { run } = open;
+    const onBack = () => setOpenId(null);
+    return run.type === "workflow" ? (
+      <StartWorkflow role={role} button={open} workflowId={run.workflow} onBack={onBack} />
+    ) : (
+      <ButtonForm key={open.id} button={open} run={run} onBack={onBack} />
+    );
+  }
+  const start = ({ id, fields, run }: RoleButton) => {
+    const prompt = run.type === "workflow" || fields.length > 0 ? null : buildPrompt(run, {});
+    if (prompt !== null && prompt.length <= MAX_PROMPT_LENGTH) {
       router.history.push(draftHref(prompt));
-    } else setOpenId(button.id);
+    } else setOpenId(id);
   };
   return (
     <>
@@ -115,15 +124,17 @@ function BlocksScreen({
 
 function ButtonForm({
   button,
+  run,
   onBack,
 }: {
   readonly button: RoleButton;
+  readonly run: Exclude<ButtonRun, { readonly type: "workflow" }>;
   readonly onBack: () => void;
 }) {
   const router = useRouter();
   const [values, setValues] = useState<Readonly<Record<string, string>>>({});
-  const prompt = buildPrompt(button.run, values);
-  const incomplete = button.fields.some((field) => !values[field.id]?.trim());
+  const prompt = buildPrompt(run, values);
+  const incomplete = isIncomplete(button.fields, values);
   const excess = prompt.length - MAX_PROMPT_LENGTH;
   return (
     <form
@@ -133,49 +144,23 @@ function ButtonForm({
         if (!incomplete && excess <= 0) router.history.push(draftHref(prompt));
       }}
     >
-      <button
-        type="button"
-        className="flex items-center gap-1.5 self-start rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={onBack}
-      >
-        <ArrowLeftIcon aria-hidden className="size-4" />
-        Back
-      </button>
+      <BackButton onBack={onBack} />
       <header>
         <h1 className="text-2xl font-semibold">{button.label}</h1>
         {button.description ? (
           <p className="mt-1 text-sm text-muted-foreground">{button.description}</p>
         ) : null}
       </header>
-      {button.fields.map((field) => {
-        const shared = {
-          required: true,
-          className: FIELD_CLASS,
-          placeholder: field.placeholder,
-          value: values[field.id] ?? "",
-          onChange: (event: { readonly currentTarget: { readonly value: string } }) => {
-            const { value } = event.currentTarget;
-            setValues((current) => ({ ...current, [field.id]: value }));
-          },
-        };
-        return (
-          <label key={field.id} className="flex flex-col gap-1.5 text-sm font-medium">
-            {field.label}
-            {field.multiline ? <textarea rows={6} {...shared} /> : <input {...shared} />}
-          </label>
-        );
-      })}
+      <Fields
+        fields={button.fields}
+        values={values}
+        onChange={(id, value) => setValues((current) => ({ ...current, [id]: value }))}
+      />
       {excess > 0 ? (
-        <p role="alert" className="text-sm text-destructive-foreground">
-          The text is too long: remove at least {excess} characters.
-        </p>
+        <ErrorText>The text is too long: remove at least {excess} characters.</ErrorText>
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="submit"
-          disabled={incomplete || excess > 0}
-          className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-        >
+        <button type="submit" disabled={incomplete || excess > 0} className={PRIMARY_CLASS}>
           Open the draft in the chat
         </button>
         <p className="text-sm text-muted-foreground">You can review it before sending it.</p>

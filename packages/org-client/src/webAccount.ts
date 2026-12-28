@@ -5,6 +5,8 @@ import {
   type AccountBridge,
   type AccountRequest,
   type AccountState,
+  type WorkflowAnswer,
+  WORKFLOWS_PATH,
 } from "./accountContract";
 
 const POLL_MS = 20_000;
@@ -66,6 +68,15 @@ export function startWebAccount(onChange: (state: WebAccountState) => void): Web
     cancelSignIn: async () => void (await ask({ action: "cancel-sign-in" })),
     signOut: async () => void (await ask({ action: "sign-out" })),
     setActiveRole: async (role) => void (await ask({ action: "set-role", role })),
+    callWorkflows: async (call) => {
+      const response = await fetch(WORKFLOWS_PATH, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(call),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return (await response.json()) as WorkflowAnswer;
+    },
   };
 }
 

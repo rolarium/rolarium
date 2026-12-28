@@ -6,7 +6,7 @@ import {
   buildPrompt,
   canRun,
   DEMO_ROLES,
-  findBlocksScreen,
+  findOwnScreen,
   resolveActiveRole,
   toRole,
 } from "./roles";
@@ -59,7 +59,7 @@ describe("roles", () => {
       sales.screens[1],
     ];
     expect(assigned({ ...sales, screens }).screens.map((screen) => screen.id)).toEqual(["chat"]);
-    const run = { type: "workflow" } as never;
+    const run = { type: "later" } as never;
     expect(canRun({ id: "a", label: "A", fields: [], run })).toBe(false);
   });
 
@@ -68,7 +68,7 @@ describe("roles", () => {
     (config) => {
       const { screens } = assigned(config);
       expect(screens.map((screen) => screen.id)).toEqual(["outdated-app", "chat"]);
-      expect(screens[0].content?.title).toBe("Update the app");
+      expect(screens[0].content).toMatchObject({ title: "Update the app" });
     },
   );
 
@@ -110,6 +110,6 @@ describe("roles", () => {
   });
 
   it("has nothing to show under /org for a role without blocks", () => {
-    expect(findBlocksScreen(engineer, undefined)).toBeUndefined();
+    expect(findOwnScreen(engineer, undefined)).toBeUndefined();
   });
 });

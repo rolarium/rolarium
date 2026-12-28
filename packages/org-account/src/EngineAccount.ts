@@ -1,5 +1,5 @@
 // oxlint-disable effecttsgo/global-date, effecttsgo/global-timers, effecttsgo/global-fetch -- Plain TypeScript inside T3 Code's server, which calls it from a single route.
-import type { AccountAnswer, AccountRequest } from "@rolarium/client/account";
+import type { AccountAnswer, AccountRequest, WorkflowAnswer } from "@rolarium/client/account";
 import { isDesktopLimited, setActiveAccount } from "@rolarium/policy/file";
 import { configuredServerUrl } from "@rolarium/policy/server-url";
 import type { RoleLimits } from "@rolarium/policy";
@@ -73,6 +73,10 @@ export class EngineAccount {
         break;
     }
     return { state: this.#account.state };
+  }
+
+  callWorkflows(call: unknown): Promise<WorkflowAnswer | null> {
+    return this.#account.callWorkflows(call);
   }
 
   async #signIn(origin: string | undefined): Promise<AccountAnswer> {

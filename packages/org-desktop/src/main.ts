@@ -114,6 +114,7 @@ export function startCompanyAccount(electron: MainElectron) {
   handle(Channels.SET_ACTIVE_ROLE, (account, _sender, id) =>
     typeof id === "string" ? account.setActiveRole(id) : undefined,
   );
+  handle(Channels.CALL_WORKFLOWS, (account, _sender, call) => account.callWorkflows(call));
   handle(Channels.SIGN_IN, async (account, sender) => {
     if (!(await account.signIn())) return;
     // The browser is in front now: bring the user back.

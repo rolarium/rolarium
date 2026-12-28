@@ -37,6 +37,37 @@ export interface AccountAnswer {
   readonly url?: string;
 }
 
+/** In a browser: `POST` with a `WorkflowCall`, answered with a `WorkflowAnswer`. */
+export const WORKFLOWS_PATH = "/api/rolarium/workflows";
+
+/**
+ * All a page can ask the company server about workflows (ADR 0007). `role` is the one shown in the
+ * page: the server checks that the person has it.
+ */
+export type WorkflowCall = { readonly role: string } & (
+  | { readonly call: "list" | "tasks" | "runs" }
+  | { readonly call: "run" | "cancel"; readonly run: string }
+  | {
+      readonly call: "start";
+      readonly workflow: string;
+      readonly version: number;
+      readonly input: Readonly<Record<string, string>>;
+    }
+  | {
+      readonly call: "answer";
+      readonly run: string;
+      readonly position: number;
+      readonly outcome: "done" | "approved" | "rejected";
+      readonly result: string;
+    }
+);
+
+export interface WorkflowAnswer {
+  /** The HTTP status of the company server; 0 when it did not answer. */
+  readonly status: number;
+  readonly body: unknown;
+}
+
 export interface AccountBridge {
   readonly getState: () => Promise<AccountState>;
   readonly signIn: () => Promise<void>;
@@ -44,6 +75,7 @@ export interface AccountBridge {
   readonly signOut: () => Promise<void>;
   /** The holder of the account takes the role's limits from its own copy, never from the page. */
   readonly setActiveRole: (id: string) => Promise<void>;
+  readonly callWorkflows: (call: WorkflowCall) => Promise<WorkflowAnswer>;
   readonly onChange: (listener: (state: AccountState) => void) => () => void;
 }
 

@@ -1,5 +1,5 @@
 // oxlint-disable effecttsgo/global-console -- Runs outside T3 Code's Effect runtime.
-import type { AccountState } from "@rolarium/client/account";
+import type { AccountState, WorkflowAnswer } from "@rolarium/client/account";
 
 import { readRoleLimits, type RoleLimits } from "@rolarium/policy";
 import type { Relay } from "@rolarium/policy/claude-access";
@@ -13,6 +13,7 @@ import {
 import { requestLoginCode } from "./loopbackLogin.ts";
 import type { Forward, Gateway } from "./relay.ts";
 import { isRecord, type VerifiedRoles, verifyRoles } from "./signedRoles.ts";
+import { readWorkflowCall } from "./workflowCall.ts";
 
 const ROLES_PATH = "/api/me/signed-roles";
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -213,6 +214,32 @@ export class CompanyAccount {
     } catch (error) {
       console.error("Document check failed:", error);
       return BLOCKED;
+    }
+  }
+
+  /** Asks the company server about workflows. Null when the page asked for something else. */
+  async callWorkflows(call: unknown): Promise<WorkflowAnswer | null> {
+    const request = readWorkflowCall(call);
+    if (!request) return null;
+    const session = this.#session;
+    if (!session) return { status: 401, body: null };
+    const { role, method, path, body } = request;
+    try {
+      const response = await this.#request(
+        path,
+        {
+          method,
+          headers: { "X-Rolarium-Role": role, "Content-Type": "application/json" },
+          ...(body !== undefined && { body: JSON.stringify(body) }),
+        },
+        session.token,
+      );
+      if (response.status === 401) void this.refresh();
+      const text = await response.text();
+      return { status: response.status, body: text === "" ? null : JSON.parse(text) };
+    } catch (error) {
+      console.error("Workflow request failed:", error);
+      return { status: 0, body: null };
     }
   }
 

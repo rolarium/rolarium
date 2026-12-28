@@ -1,4 +1,4 @@
-import type { AccountBridge, AccountState } from "@rolarium/client/account";
+import type { AccountBridge, AccountState, WorkflowAnswer } from "@rolarium/client/account";
 
 import * as Channels from "./channels.ts";
 
@@ -21,6 +21,8 @@ export function exposeCompanyAccount({ contextBridge, ipcRenderer }: PreloadElec
     cancelSignIn: () => ipcRenderer.invoke(Channels.CANCEL_SIGN_IN) as Promise<void>,
     signOut: () => ipcRenderer.invoke(Channels.SIGN_OUT) as Promise<void>,
     setActiveRole: (id) => ipcRenderer.invoke(Channels.SET_ACTIVE_ROLE, id) as Promise<void>,
+    callWorkflows: (call) =>
+      ipcRenderer.invoke(Channels.CALL_WORKFLOWS, call) as Promise<WorkflowAnswer>,
     onChange: (listener) => {
       const handle = (_event: unknown, state: AccountState) => listener(state);
       ipcRenderer.on(Channels.CHANGED, handle);
