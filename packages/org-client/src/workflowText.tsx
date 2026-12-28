@@ -18,6 +18,8 @@ export function messageOf({ status, body }: WorkflowAnswer): string {
       return `Not complete yet. Still to write: ${missing?.join(", ")}.`;
     case "nobody_for_step":
       return `Nobody in this project can do: ${steps?.join(", ")}. Ask a project admin to add someone with the right role.`;
+    case "nowhere_to_publish":
+      return `This project does not say where to publish: ${steps?.join(", ")}. Ask a project admin to choose a place.`;
     case "outdated":
       return "It changed while you were working on it. Try again.";
     case "own_work":
@@ -26,6 +28,28 @@ export function messageOf({ status, body }: WorkflowAnswer): string {
       return "This is no longer available for your role.";
     default:
       return "Something went wrong. Try again.";
+  }
+}
+
+/** Why an approved document was not published, and who can do something about it. */
+export function publishingProblem(problem: string): string {
+  switch (problem) {
+    case "title_taken":
+      return "Another document there has this title. Rename or move it, then try again.";
+    case "conflict":
+      return "Someone changed it there after it was published, so it was left as it is. Move or delete that document, then try again.";
+    case "not_found":
+      return "The place no longer exists. Ask a project admin to choose another.";
+    case "no_destination":
+      return "The project no longer says where to publish it. Ask a project admin to choose a place.";
+    case "not_allowed":
+      return "The project can no longer use that connection. Ask a project admin.";
+    case "not_configured":
+      return "The connection is not set up on the server. Ask your admin.";
+    case "too_large":
+      return "It is too large for that place.";
+    default:
+      return "The place did not answer. Try again later.";
   }
 }
 

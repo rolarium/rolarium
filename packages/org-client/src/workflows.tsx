@@ -17,7 +17,7 @@ import {
 import type { ButtonField, RoleButton } from "./roleConfig";
 import type { Role } from "./roles";
 import { StepDraft } from "./StepDraft";
-import { MAX_ANSWER_LENGTH, messageOf, TooLong } from "./workflowText";
+import { MAX_ANSWER_LENGTH, messageOf, publishingProblem, TooLong } from "./workflowText";
 
 /** What `server/src/workflows.ts` of the platform repository answers. */
 interface Startable {
@@ -52,6 +52,14 @@ interface Task {
   readonly openedAt: string;
   /** An approval someone else must give. */
   readonly ownWork: boolean;
+  /** What the server publishes after the approval. */
+  readonly previews: ReadonlyArray<{
+    /** Null for the complete document. */
+    readonly view: string | null;
+    readonly place: string;
+    readonly title: string;
+    readonly markdown: string;
+  }>;
 }
 
 type Outcome = "done" | "approved" | "rejected";
@@ -59,7 +67,7 @@ type Outcome = "done" | "approved" | "rejected";
 interface Run {
   readonly id: string;
   readonly name: string;
-  readonly status: "running" | "completed" | "cancelled" | "failed";
+  readonly status: "running" | "not_published" | "completed" | "cancelled" | "failed";
   readonly startedAt: string;
 }
 
@@ -69,6 +77,26 @@ interface RunStep {
   readonly outcome: Outcome | null;
   readonly result: string | null;
 }
+
+interface Publication {
+  readonly position: number;
+  readonly step: string;
+  readonly view: string | null;
+  /** Null when there was none. */
+  readonly place: string | null;
+  readonly problem: string | null;
+  readonly title: string | null;
+  readonly url: string | null;
+  /** What it is called there. */
+  readonly document: string | null;
+}
+
+interface RunDetails {
+  readonly tasks: ReadonlyArray<RunStep>;
+  readonly publications: ReadonlyArray<Publication>;
+}
+
+const viewName = (view: string | null) => (view === null ? "Complete document" : `View “${view}”`);
 
 const POLL_MS = 15_000;
 /** The server opens the next step a moment after an answer. */
@@ -81,6 +109,7 @@ const OUTCOMES: Record<Outcome, string> = {
 };
 const STATUSES: Record<Run["status"], string> = {
   running: "In progress",
+  not_published: "Not published",
   completed: "Completed",
   cancelled: "Cancelled",
   failed: "Stopped by an error",
@@ -319,9 +348,13 @@ export function WorkflowTasks({
         ) : null}
         {runs.data && runs.data.runs.length > 0 ? (
           <ul className="divide-y divide-border border-y border-border">
-            {runs.data.runs.map((run) => (
+            {/* First those that wait for this person to do something. */}
+            {[
+              ...runs.data.runs.filter(({ status }) => status === "not_published"),
+              ...runs.data.runs.filter(({ status }) => status !== "not_published"),
+            ].map((run) => (
               <li key={run.id}>
-                <RunRow role={role} run={run} onCancelled={changed} />
+                <RunRow role={role} run={run} onChanged={changed} />
               </li>
             ))}
           </ul>
@@ -360,6 +393,7 @@ function TaskCard({
       <p className="max-h-80 overflow-y-auto rounded-md bg-muted px-3 py-2 text-sm whitespace-pre-wrap">
         {content}
       </p>
+      {task.previews.length > 0 ? <Previews previews={task.previews} /> : null}
       {task.ownWork ? (
         <p className="text-sm text-muted-foreground">
           Someone else must approve this: you started it or worked on it.
@@ -370,6 +404,23 @@ function TaskCard({
         <Approval role={role} task={task} onAnswered={onAnswered} />
       )}
     </article>
+  );
+}
+
+function Previews({ previews }: Pick<Task, "previews">) {
+  return (
+    <section aria-label="Published after approval" className="flex flex-col gap-2 text-sm">
+      <h4 className="font-medium">Published after approval</h4>
+      {previews.map(({ view, place, title, markdown }) => (
+        <details key={`${place}/${view}`} className="rounded-md border border-border px-3 py-2">
+          <summary className="cursor-default rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {viewName(view)} <span className="text-muted-foreground">· {place}</span>
+          </summary>
+          <p className="mt-3 font-medium">{title}</p>
+          <p className="mt-1 max-h-80 overflow-y-auto whitespace-pre-wrap">{markdown}</p>
+        </details>
+      ))}
+    </section>
   );
 }
 
@@ -489,67 +540,91 @@ function Approval({
   );
 }
 
+const readRun = (role: string, { id }: Run) => callWorkflows({ role, call: "run", run: id });
+
 function RunRow({
   role,
   run,
-  onCancelled,
+  onChanged,
 }: {
   readonly role: Role;
   readonly run: Run;
-  readonly onCancelled: () => void;
+  readonly onChanged: () => void;
 }) {
-  const [steps, setSteps] = useState<ReadonlyArray<RunStep>>();
+  const [details, setDetails] = useState<RunDetails>();
   const [problem, setProblem] = useState<string>();
   const [confirming, setConfirming] = useState(false);
-  const load = async () => {
-    const answer = await callWorkflows({ role: role.id, call: "run", run: run.id });
-    setProblem(answer.status === 200 ? undefined : messageOf(answer));
-    if (answer.status === 200) {
-      setSteps((answer.body as { readonly tasks: ReadonlyArray<RunStep> }).tasks);
-    }
+  const [toggled, setToggled] = useState<boolean>();
+  const [retrying, setRetrying] = useState(false);
+  // A document that was not published waits for this person: the reason must be in sight.
+  const open = toggled ?? run.status === "not_published";
+  const { id, status } = run;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reads from the company server when the row opens and each time the list is read again.
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    void readRun(role.id, run).then((answer) => {
+      if (!current) return;
+      setProblem(answer.status === 200 ? undefined : messageOf(answer));
+      if (answer.status === 200) setDetails(answer.body as RunDetails);
+    });
+    return () => {
+      current = false;
+    };
+  }, [open, role.id, run]);
+  const publishAgain = async () => {
+    setRetrying(true);
+    const answer = await callWorkflows({ role: role.id, call: "publish", run: id });
+    setRetrying(false);
+    // When it is closed, someone else has just asked.
+    setProblem([204, 409].includes(answer.status) ? undefined : messageOf(answer));
+    onChanged();
   };
   const cancel = async () => {
     setConfirming(false);
     const answer = await callWorkflows({ role: role.id, call: "cancel", run: run.id });
     setProblem(answer.status === 204 ? undefined : messageOf(answer));
-    onCancelled();
+    onChanged();
   };
   return (
     <details
       className="px-2 py-3 text-sm"
-      onToggle={(event) => {
-        if (event.currentTarget.open) void load();
-      }}
+      open={open}
+      onToggle={(event) => setToggled(event.currentTarget.open)}
     >
       <summary className="cursor-default rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <span className="font-medium">{run.name}</span>{" "}
         <span className="text-muted-foreground">
-          · {STATUSES[run.status]} · {formatDate(run.startedAt)}
+          · {STATUSES[status]} · {formatDate(run.startedAt)}
         </span>
       </summary>
       <div className="mt-3 flex flex-col gap-3">
         {problem ? <ErrorText>{problem}</ErrorText> : null}
         <ol className="flex flex-col gap-3">
-          {steps?.map((step) => (
-            <li key={step.position}>
-              {step.title}{" "}
-              <span className="text-muted-foreground">
-                ·{" "}
-                {step.outcome
-                  ? OUTCOMES[step.outcome]
-                  : run.status === "running"
-                    ? "Waiting"
-                    : "Not done"}
-              </span>
-              {step.result ? (
-                <p className="mt-1 max-h-60 overflow-y-auto rounded-md bg-muted px-3 py-2 whitespace-pre-wrap">
-                  {step.result}
-                </p>
-              ) : null}
-            </li>
-          ))}
+          {entriesOf(details).map((entry) =>
+            "step" in entry ? (
+              <PublicationItem key={`${entry.position}/${entry.view}`} publication={entry} />
+            ) : (
+              <li key={entry.position}>
+                {entry.title}{" "}
+                <span className="text-muted-foreground">
+                  ·{" "}
+                  {entry.outcome
+                    ? OUTCOMES[entry.outcome]
+                    : status === "running"
+                      ? "Waiting"
+                      : "Not done"}
+                </span>
+                {entry.result ? (
+                  <p className="mt-1 max-h-60 overflow-y-auto rounded-md bg-muted px-3 py-2 whitespace-pre-wrap">
+                    {entry.result}
+                  </p>
+                ) : null}
+              </li>
+            ),
+          )}
         </ol>
-        {run.status !== "running" && run.status !== "failed" ? null : confirming ? (
+        {status === "completed" || status === "cancelled" ? null : confirming ? (
           <div className="flex flex-wrap items-center gap-3">
             <span>Cancel this workflow? It cannot be resumed.</span>
             <button type="button" className={SECONDARY_CLASS} onClick={() => void cancel()}>
@@ -560,15 +635,57 @@ function RunRow({
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            className={`${SECONDARY_CLASS} self-start`}
-            onClick={() => setConfirming(true)}
-          >
-            Cancel
-          </button>
+          <div className="flex flex-wrap gap-3">
+            {status === "not_published" ? (
+              <button
+                type="button"
+                className={PRIMARY_CLASS}
+                disabled={retrying}
+                onClick={() => void publishAgain()}
+              >
+                Try again
+              </button>
+            ) : null}
+            <button type="button" className={SECONDARY_CLASS} onClick={() => setConfirming(true)}>
+              Cancel
+            </button>
+          </div>
         )}
       </div>
     </details>
+  );
+}
+
+/** What people did and what the server published, in the order it happened. */
+const entriesOf = (details: RunDetails | undefined): ReadonlyArray<RunStep | Publication> =>
+  [...(details?.tasks ?? []), ...(details?.publications ?? [])].toSorted(
+    (a, b) => a.position - b.position,
+  );
+
+function PublicationItem({ publication }: { readonly publication: Publication }) {
+  const { step, view, place, problem, title, url, document } = publication;
+  return (
+    <li>
+      {step}{" "}
+      <span className="text-muted-foreground">
+        · {problem === null ? "Published" : "Not published"} ·{" "}
+        {[viewName(view), place].filter(Boolean).join(" · ")}
+      </span>
+      {problem === null ? (
+        <p className="mt-1">
+          {url && /^https?:/.test(url) ? (
+            <a className="underline" href={url} target="_blank" rel="noreferrer">
+              {title}
+            </a>
+          ) : (
+            <>
+              {title} <span className="text-muted-foreground">({document})</span>
+            </>
+          )}
+        </p>
+      ) : (
+        <ErrorText>{publishingProblem(problem)}</ErrorText>
+      )}
+    </li>
   );
 }
