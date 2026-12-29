@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useActiveRole } from "./activeRole";
 import { BackButton, ErrorText, Fields, isIncomplete, PRIMARY_CLASS } from "./form";
 import { NewTask } from "./NewTask";
+import { ProjectCode } from "./ProjectCode";
 import type { Block, PromptRun, RoleButton } from "./roleConfig";
 import {
   buildPrompt,
@@ -35,6 +36,8 @@ export function RoleHome({
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 pt-20 pb-12">
         {screen?.content === "workflow-tasks" ? (
           <WorkflowTasks key={role.id} role={role} title={screen.label} onOpenStep={onOpenStep} />
+        ) : screen?.content === "project-code" ? (
+          <ProjectCode key={role.id} role={role} title={screen.label} />
         ) : screen?.content ? (
           // Another role or screen starts from its own list.
           <BlocksScreen

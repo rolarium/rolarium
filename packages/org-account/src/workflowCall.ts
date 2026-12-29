@@ -27,6 +27,29 @@ export function readWorkflowCall(value: unknown): WorkflowRequest | null {
       return { role, method: "GET", path: "/api/workflow-runs" };
     case "task-templates":
       return { role, method: "GET", path: "/api/task-templates" };
+    case "repositories":
+      return { role, method: "GET", path: "/api/repositories" };
+    case "pulls":
+    case "linked-tasks":
+    case "find-tasks": {
+      const { project, repository, pull, search } = call;
+      if (!isId(project)) return null;
+      const path = `/api/projects/${project}`;
+      if (call.call === "find-tasks") {
+        const query = new URLSearchParams({ search: String(search) }).toString();
+        return { role, method: "GET", path: `${path}/tasks?${query}` };
+      }
+      const query = new URLSearchParams({ repository: String(repository) }).toString();
+      if (call.call === "pulls") return { role, method: "GET", path: `${path}/pulls?${query}` };
+      if (!isId(pull)) return null;
+      return { role, method: "GET", path: `${path}/pulls/${pull}/tasks?${query}` };
+    }
+    case "link-task": {
+      const { project, repository, pull, task } = call;
+      if (!isId(project) || !isId(pull)) return null;
+      const path = `/api/projects/${project}/pulls/${pull}/tasks`;
+      return { role, method: "POST", path, body: { repository, task } };
+    }
     case "new-task": {
       const { template, project } = call;
       return { role, method: "POST", path: "/api/task-drafts", body: { template, project } };

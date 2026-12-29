@@ -1,4 +1,4 @@
-import { draftHref, MAX_PROMPT_LENGTH, DEMO_ROLES } from "@rolarium/client";
+import { DEMO_ROLES, draftHref, MAX_PROMPT_LENGTH, repositoryHref } from "@rolarium/client";
 import { parseNewThreadLink } from "@t3tools/client-runtime/prompt-links";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { describe, expect, it } from "vite-plus/test";
@@ -25,5 +25,13 @@ describe("org seams", () => {
     );
     expect(parse(prompt)).toMatchObject({ ok: true, value: { prompt: { text: prompt } } });
     expect(parse(`${prompt}x`).ok).toBe(false);
+  });
+
+  it("opens a project's repository through T3 Code's links", () => {
+    const { search } = new URL(repositoryHref("https://github.com/acme/shop"), "http://localhost");
+    expect(parseNewThreadLink(search)).toMatchObject({
+      ok: true,
+      value: { repository: { url: "https://github.com/acme/shop" } },
+    });
   });
 });
