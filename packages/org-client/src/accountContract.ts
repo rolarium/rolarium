@@ -41,11 +41,11 @@ export interface AccountAnswer {
 export const WORKFLOWS_PATH = "/api/rolarium/workflows";
 
 /**
- * All a page can ask the company server about workflows (ADR 0007). `role` is the one shown in the
+ * All a page can ask the company server about workflows and projects (ADR 0007, ADR 0020). `role` is the one shown in the
  * page: the server checks that the person has it.
  */
 export type WorkflowCall = { readonly role: string } & (
-  | { readonly call: "list" | "tasks" | "runs" | "task-templates" }
+  | { readonly call: "list" | "tasks" | "runs" | "task-templates" | "repositories" }
   /** A task to write from a template, without a workflow. */
   | {
       readonly call: "new-task";
@@ -64,6 +64,22 @@ export type WorkflowCall = { readonly role: string } & (
       /** Needed only from someone who is in more than one. */
       readonly project?: string | undefined;
     }
+  /** The code of a project: `repository` and `pull` are ids of the company server. */
+  | { readonly call: "pulls"; readonly project: string; readonly repository: string }
+  | {
+      readonly call: "linked-tasks";
+      readonly project: string;
+      readonly repository: string;
+      readonly pull: string;
+    }
+  | {
+      readonly call: "link-task";
+      readonly project: string;
+      readonly repository: string;
+      readonly pull: string;
+      readonly task: string;
+    }
+  | { readonly call: "find-tasks"; readonly project: string; readonly search: string }
   | { readonly call: "conversation"; readonly run: string; readonly step: string }
   | {
       readonly call: "draft";

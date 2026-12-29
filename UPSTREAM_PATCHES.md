@@ -80,7 +80,7 @@ File nuovi nelle cartelle di T3 Code:
 - `.github/workflows/org-upstream-patches.yml`: esegue il controllo qui sotto.
 - `UPSTREAM_PATCHES.md`: questo elenco.
 
-Da T3 Code usiamo anche i link `/new?prompt=…`, la scrittura `$nome` per le skill, l'avviso di T3 Code per i limiti di un amministratore (`managedPolicy`), le pagine `/issues` e `/pull-requests`, i colori del tema e la variabile `--desktop-window-controls-inset`.
+Da T3 Code usiamo anche i link `/new?prompt=…`, anche con `repo`, la scrittura `$nome` per le skill, l'avviso di T3 Code per i limiti di un amministratore (`managedPolicy`), le pagine `/issues` e `/pull-requests`, i colori del tema e la variabile `--desktop-window-controls-inset`.
 
 ## Controllo
 

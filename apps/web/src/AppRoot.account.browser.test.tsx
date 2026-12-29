@@ -599,3 +599,88 @@ it("reaches the role's first screen before T3 Code can open a page of its own", 
   await expect.element(page.getByText("role page")).toBeVisible();
   expect(chatMounted).not.toHaveBeenCalled();
 });
+
+it("opens a project's repository and links a task to its pull request", async () => {
+  const root = createRootRoute({ component: Outlet });
+  const org = createRoute({
+    getParentRoute: () => root,
+    path: "/org",
+    component: () => <RoleHome onOpenStep={async () => false} />,
+  });
+  const opened = createRoute({ getParentRoute: () => root, path: "/new", component: () => null });
+  const router = createRouter({
+    routeTree: root.addChildren([org, opened]),
+    history: createMemoryHistory({ initialEntries: ["/org"] }),
+  });
+  const linked: Array<string> = [];
+  const answers: Array<{ status: number; body: unknown }> = [
+    { status: 422, body: { error: "connection_access_denied" } },
+    { status: 204, body: null },
+  ];
+  const calls: Array<WorkflowCall> = [];
+  desktop.callWorkflows.mockImplementation(async (call) => {
+    const task = { id: "SHOP-1", title: "Guests", url: "https://jira.example/SHOP-1" };
+    const pull = {
+      id: "7",
+      title: "Pay as a guest",
+      url: "https://git.example/7",
+      author: "grace",
+    };
+    const repository = { id: "acme/shop", name: "acme/shop", url: "https://github.com/acme/shop" };
+    switch (call.call) {
+      case "repositories": {
+        const project = { id: "p1", name: "Shop", tasks: true, repositories: [repository] };
+        return { status: 200, body: { projects: [project] } };
+      }
+      case "pulls":
+        return { status: 200, body: { pulls: [pull], more: false } };
+      case "linked-tasks":
+        return { status: 200, body: { tasks: [...linked] } };
+      case "find-tasks":
+        return { status: 200, body: { tasks: call.search === "none" ? [] : [task], more: false } };
+      default: {
+        calls.push(call);
+        const answer = answers.shift()!;
+        if (answer.status === 204) linked.push("SHOP-1");
+        return answer;
+      }
+    }
+  });
+  const code = { id: "code", label: "Code", icon: "table", type: "page", page: "project-code" };
+  desktop.change({
+    ...signedIn("po"),
+    user: {
+      name: "Ada",
+      email: null,
+      roles: [{ ...assigned("po"), config: { ...assigned("po").config, screens: [code] } }],
+    },
+  } as AccountState);
+  await using _screen = await render(<AppRoot router={router as unknown as AppRouter} />);
+
+  await page.getByRole("button", { name: "Pull requests of acme/shop" }).click();
+  await page.getByRole("button", { name: "Tasks of Pay as a guest" }).click();
+  await expect.element(page.getByText("No linked task.")).toBeVisible();
+  await page.getByRole("searchbox").fill("none");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect.element(page.getByText("No tasks found.")).toBeVisible();
+  await page.getByRole("searchbox").fill("guest");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Link Guests" }).click();
+  await expect.element(page.getByText(/^The connection's key was refused/)).toBeVisible();
+  await page.getByRole("button", { name: "Link Guests" }).click();
+  await expect.element(page.getByText("Linked: SHOP-1")).toBeVisible();
+  const sent = {
+    role: "po",
+    call: "link-task",
+    project: "p1",
+    repository: "acme/shop",
+    pull: "7",
+    task: "SHOP-1",
+  };
+  expect(calls).toEqual([sent, sent]);
+
+  await page.getByRole("button", { name: "Open acme/shop" }).click();
+  await expect
+    .poll(() => router.state.location.href)
+    .toMatch(/^\/new\?prompt=.+&repo=https%3A%2F%2Fgithub\.com%2Facme%2Fshop$/);
+});

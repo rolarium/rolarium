@@ -17,7 +17,8 @@ export interface RoleScreen {
   /** Only for the screens drawn by this package, all under `ROLE_HOME_PATH`. */
   readonly content?:
     | { readonly title: string; readonly blocks: ReadonlyArray<Block> }
-    | "workflow-tasks";
+    | "workflow-tasks"
+    | "project-code";
 }
 
 export interface Role {
@@ -66,7 +67,7 @@ function toScreen(screen: ScreenConfig): ReadonlyArray<RoleScreen> {
   const { id, label, icon } = screen;
   switch (screen.type) {
     case "page": {
-      if (screen.page === "workflow-tasks") {
+      if (screen.page === "workflow-tasks" || screen.page === "project-code") {
         return [{ id, label, icon, path: ownPath(id), content: screen.page }];
       }
       const path = PAGE_PATHS[screen.page];
@@ -152,6 +153,16 @@ export function buildPrompt(run: PromptRun, values: Readonly<Record<string, stri
 export function draftHref(prompt: string): string {
   return `/new?prompt=${encodeURIComponent(prompt)}`;
 }
+
+/**
+ * T3 Code opens the repository, or offers to clone it for someone who does not have it. Its links
+ * need a prompt, which the user can change before sending.
+ */
+export const repositoryHref = (url: string): string =>
+  `${draftHref(REPOSITORY_PROMPT)}&repo=${encodeURIComponent(url)}`;
+
+const REPOSITORY_PROMPT =
+  "Give me an overview of this repository: what it does, how it is organized and how to run it. Do not change any files.";
 
 /** Shown without a company server. */
 const DEMO_CONFIGS: Readonly<Record<string, RoleConfig>> = {

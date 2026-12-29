@@ -122,7 +122,10 @@ const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyl
 const formatDate = (value: string) => dateFormat.format(new Date(value));
 
 /** Asks as the role shown, now, every few seconds and when the window comes back in front. */
-export function usePolled<T>(role: string, call: "list" | "tasks" | "runs" | "task-templates") {
+export function usePolled<T>(
+  role: string,
+  call: "list" | "tasks" | "runs" | "task-templates" | "repositories",
+) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<string>();
   /** An answer to an older question must not undo a newer one. */

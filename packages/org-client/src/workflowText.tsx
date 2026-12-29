@@ -12,6 +12,12 @@ export function messageOf({ status, body }: WorkflowAnswer): string {
     readonly steps?: ReadonlyArray<string>;
     readonly problem?: string;
   };
+  // The place of a project's documents, tasks or code.
+  if (typeof error === "string" && error.startsWith("connection_")) {
+    return error === "connection_not_found"
+      ? "It is no longer there. Reload the page."
+      : publishingProblem(error.slice("connection_".length));
+  }
   switch (error) {
     case "closed":
       return "This step is already closed.";

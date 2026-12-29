@@ -580,6 +580,14 @@ describe("callWorkflows", () => {
     await account.callWorkflows({ call: "create-task", role: "qa", run: "r-1", version: 1 });
     await account.callWorkflows({ call: "create-task", role: "qa", run: "../x", version: 1 });
     await account.callWorkflows({ ...about, call: "draft", role: "qa", basedOn: 0, content: "x" });
+    const code = { role: "qa", project: "p-1", repository: "acme/a&b" };
+    await account.callWorkflows({ call: "repositories", role: "qa" });
+    await account.callWorkflows({ ...code, call: "pulls" });
+    await account.callWorkflows({ ...code, call: "linked-tasks", pull: "7" });
+    await account.callWorkflows({ ...code, call: "link-task", pull: "7", task: "S-1" });
+    await account.callWorkflows({ ...code, call: "find-tasks", search: "a&b" });
+    await account.callWorkflows({ ...code, call: "link-task", pull: "../7", task: "S-1" });
+    await account.callWorkflows({ ...code, call: "pulls", project: ".." });
     const path = "/api/workflow-conversations/r-1/draft";
     expect(requests).toEqual([
       `GET ${path}`,
@@ -591,10 +599,15 @@ describe("callWorkflows", () => {
       "POST /api/task-drafts",
       "POST /api/task-drafts/r-1/create",
       `PUT ${path}/draft`,
+      "GET /api/repositories",
+      "GET /api/projects/p-1/pulls?repository=acme%2Fa%26b",
+      "GET /api/projects/p-1/pulls/7/tasks?repository=acme%2Fa%26b",
+      "POST /api/projects/p-1/pulls/7/tasks",
+      "GET /api/projects/p-1/tasks?search=a%26b",
     ]);
     const elsewhere = { ...read, step: "../../users" };
     expect(await account.callConversation(elsewhere)).toEqual({ status: 0, body: null });
-    expect(requests).toHaveLength(9);
+    expect(requests).toHaveLength(14);
   });
 });
 
