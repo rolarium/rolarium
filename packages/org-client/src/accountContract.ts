@@ -64,6 +64,14 @@ export type WorkflowCall = { readonly role: string } & (
       /** Needed only from someone who is in more than one. */
       readonly project?: string | undefined;
     }
+  /** Starts a run that changes what `revises`, an earlier one, published. */
+  | {
+      readonly call: "revise";
+      readonly workflow: string;
+      readonly version: number;
+      readonly revises: string;
+      readonly request: string;
+    }
   /** The code of a project: `repository` and `pull` are ids of the company server. */
   | { readonly call: "pulls"; readonly project: string; readonly repository: string }
   | {

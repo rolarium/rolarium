@@ -215,7 +215,8 @@ it("starts on the role's first screen and turns a published button into a draft"
 });
 
 it("starts a workflow from a button and answers the steps that wait", async () => {
-  const openStep = vi.fn(async () => true);
+  // The chat does not open right after the start.
+  const openStep = vi.fn(async () => true).mockResolvedValueOnce(false);
   const root = createRootRoute({ component: Outlet });
   const at = (path: string, component: () => React.ReactNode) =>
     createRoute({ getParentRoute: () => root, path, component });
@@ -286,7 +287,17 @@ it("starts a workflow from a button and answers the steps that wait", async () =
         { id: "p2", name: "Vault" },
       ];
       const startable = [{ id: "prd", version: 3, name: "PRD", fields }];
-      return { status: 200, body: { startable, projects } };
+      const changeable = [
+        { run: "old", workflow: "prd", project: "Shop", title: "Pay", publishedAt: task.openedAt },
+        {
+          run: "x",
+          workflow: "adr",
+          project: "Shop",
+          title: "Not this",
+          publishedAt: task.openedAt,
+        },
+      ];
+      return { status: 200, body: { startable, projects, changeable } };
     }
     if (call.call === "tasks") return { status: 200, body: { tasks, more: false } };
     if (call.call === "runs") {
@@ -312,7 +323,10 @@ it("starts a workflow from a button and answers the steps that wait", async () =
     }
     if (call.call === "answer") tasks = [];
     if (call.call === "publish") runStatus = "completed";
-    return { status: call.call === "start" ? 201 : 204, body: null };
+    if (call.call === "revise") return { status: 409, body: { error: "not_changeable" } };
+    return call.call === "start"
+      ? { status: 201, body: { id: "r1" } }
+      : { status: 204, body: null };
   });
   const home = {
     id: "home",
@@ -341,11 +355,21 @@ it("starts a workflow from a button and answers the steps that wait", async () =
   await using _screen = await render(<AppRoot router={router as unknown as AppRouter} />);
 
   await page.getByRole("button", { name: "New PRD" }).click();
+  // Someone else began to change it first.
+  const document = page.getByRole("combobox", { name: "Document" });
+  await expect.element(page.getByRole("option", { name: /Not this/ })).not.toBeInTheDocument();
+  await document.selectOptions("old");
+  await expect.element(page.getByLabelText("Topic")).not.toBeInTheDocument();
+  await page.getByLabelText("What should change?").fill("No card");
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect.element(page.getByText(/^Someone else is changing this/)).toBeVisible();
   await page.getByLabelText("Topic").fill("SSO");
   await expect.element(page.getByRole("button", { name: "Start" })).toBeDisabled();
   await page.getByRole("combobox", { name: "Project" }).selectOptions("Vault");
   await page.getByRole("button", { name: "Start" }).click();
   await page.getByRole("button", { name: "Open To do" }).click();
+  const first = { run: "r1", step: "draft", title: "Write", openedAt: task.openedAt };
+  expect(openStep).toHaveBeenCalledExactlyOnceWith(first);
 
   await expect.element(page.getByText(/^Someone else must approve this/)).toBeVisible();
   const mine = page.getByRole("article", { name: "Check" });
@@ -363,12 +387,7 @@ it("starts a workflow from a button and answers the steps that wait", async () =
   await expect.element(page.getByText("(SSO.md)")).toBeVisible();
   await expect.element(page.getByText("· Created · Jira")).toBeVisible();
   await page.getByRole("button", { name: "Write it with the agent" }).click();
-  expect(openStep).toHaveBeenCalledWith({
-    run: "r1",
-    step: "draft",
-    title: "Write",
-    openedAt: task.openedAt,
-  });
+  expect(openStep).toHaveBeenCalledTimes(2);
 
   await page.getByRole("button", { name: "Open the draft here" }).click();
   await page.getByRole("textbox", { name: "Draft" }).fill("Too short");
@@ -383,6 +402,7 @@ it("starts a workflow from a button and answers the steps that wait", async () =
   const role = "po";
   // How often it saves meanwhile depends on the clock.
   expect(calls.filter(({ call }) => call !== "draft")).toEqual([
+    { role, call: "revise", workflow: "prd", version: 3, revises: "old", request: "No card" },
     { role, call: "start", workflow: "prd", version: 3, input: { topic: "SSO" }, project: "p2" },
     { role, call: "publish", run: "r1" },
     { role, call: "answer", run: "r1", position: 0, outcome: "done", result: "Too short" },
