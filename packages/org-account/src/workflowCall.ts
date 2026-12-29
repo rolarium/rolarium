@@ -80,16 +80,16 @@ export function readWorkflowCall(value: unknown): WorkflowRequest | null {
       if (!isId(call.run)) return null;
       return { role, method: "POST", path: `/api/workflow-runs/${call.run}/publish`, body: {} };
     case "start": {
-      const { workflow, version, input, project } = call;
+      const { workflow, version, input, project, about } = call;
       if (!isId(workflow)) return null;
       const path = `/api/workflows/${workflow}/runs`;
-      return { role, method: "POST", path, body: { version, input, project } };
+      return { role, method: "POST", path, body: { version, input, project, about } };
     }
     case "revise": {
-      const { workflow, version, revises, request } = call;
+      const { workflow, version, revises, request, about } = call;
       if (!isId(workflow)) return null;
       const path = `/api/workflows/${workflow}/runs`;
-      return { role, method: "POST", path, body: { version, revises, request } };
+      return { role, method: "POST", path, body: { version, revises, request, about } };
     }
     case "answer": {
       const { run, position, outcome, result } = call;

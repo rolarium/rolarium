@@ -25,6 +25,25 @@ interface Startable {
   readonly version: number;
   readonly name: string;
   readonly fields: ReadonlyArray<ButtonField>;
+  /** Templates of the documents it can be about. Absent from an older server. */
+  readonly about?: ReadonlyArray<string>;
+}
+
+interface DocumentLink {
+  readonly title: string;
+  readonly url: string | null;
+}
+
+/** A published document that a new run can be about. */
+interface Published {
+  readonly run: string;
+  readonly template: string;
+  /** The id of its project. */
+  readonly project: string;
+  readonly title: string;
+  readonly publishedAt: string;
+  /** What was already published about it. */
+  readonly related: ReadonlyArray<DocumentLink & { readonly run: string }>;
 }
 
 /** A published document that a new run can change. */
@@ -34,6 +53,9 @@ interface Changeable {
   readonly project: string;
   readonly title: string;
   readonly publishedAt: string;
+  /** Absent from an older server, as is what it is about. */
+  readonly projectId?: string;
+  readonly about?: string | null;
 }
 
 export interface ProjectChoice {
@@ -66,6 +88,8 @@ interface Task {
   readonly openedAt: string;
   /** An approval someone else must give. */
   readonly ownWork: boolean;
+  /** The document it is about, if any. */
+  readonly about?: DocumentLink | null;
   /** What the server publishes after the approval. */
   readonly previews: ReadonlyArray<{
     /** One of the tasks to create, and not a document. */
@@ -227,6 +251,63 @@ const CHANGE_FIELD: ButtonField = {
   multiline: true,
 };
 
+function DocumentTitle({ title, url }: DocumentLink) {
+  return url && /^https?:/.test(url) ? (
+    <a className="underline" href={url} target="_blank" rel="noreferrer">
+      {title}
+    </a>
+  ) : (
+    title
+  );
+}
+
+/** The document that a new one is about. The choice is free: not everything starts from another. */
+function AboutField({
+  documents,
+  value,
+  onChange,
+}: {
+  readonly documents: ReadonlyArray<Published>;
+  readonly value: string;
+  readonly onChange: (run: string) => void;
+}) {
+  if (documents.length === 0) return null;
+  const related = documents.find(({ run }) => run === value)?.related ?? [];
+  return (
+    <div className="flex flex-col gap-1.5 text-sm">
+      <label className="flex flex-col gap-1.5 font-medium">
+        About
+        <select
+          className={FIELD_CLASS}
+          value={value}
+          onChange={(event) => onChange(event.currentTarget.value)}
+        >
+          <option value="">No document</option>
+          {documents.map(({ run, title, publishedAt }) => (
+            <option key={run} value={run}>
+              {title} · {formatDate(publishedAt)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="text-muted-foreground">
+        The agent reads it first, and the published document links to it.
+      </p>
+      {related.length > 0 ? (
+        <p className="text-muted-foreground">
+          Already published about it:{" "}
+          {related.map(({ run, title, url }, index) => (
+            <span key={run}>
+              {index > 0 ? ", " : ""}
+              <DocumentTitle title={title} url={url} />
+            </span>
+          ))}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /** What a button that starts a workflow opens. */
 export function StartWorkflow({
   role,
@@ -247,12 +328,15 @@ export function StartWorkflow({
     readonly projects: ReadonlyArray<ProjectChoice>;
     /** Absent from an older server. */
     readonly changeable?: ReadonlyArray<Changeable>;
+    readonly published?: ReadonlyArray<Published>;
   }>(role.id, "list");
   const [values, setValues] = useState<Values>({});
   const [project, setProject] = useState("");
   /** The run that published the document to change. Empty for a new one. */
   const [revises, setRevises] = useState("");
   const [request, setRequest] = useState("");
+  /** Undefined until the person chooses: a change then keeps the link it has. */
+  const [about, setAbout] = useState<string>();
   const [state, setState] = useState<"editing" | "sending" | "started">("editing");
   const [problem, setProblem] = useState<string>();
   const workflow = data?.startable.find(({ id }) => id === workflowId);
@@ -262,6 +346,16 @@ export function StartWorkflow({
   const fields = workflow?.fields ?? [];
   const projects = data?.projects ?? [];
   const chosen = projects.length === 1 ? projects[0] : projects.find(({ id }) => id === project);
+  const changed = changeable.find(({ run }) => run === revises);
+  const projectId = isChange ? changed?.projectId : chosen?.id;
+  const documents =
+    data?.published?.filter(
+      ({ template, project: id }) => id === projectId && workflow?.about?.includes(template),
+    ) ?? [];
+  // A choice made for another project does not count.
+  const isListed = (run: string | null | undefined) => documents.some((item) => item.run === run);
+  const shownAbout = about ?? changed?.about ?? "";
+  const aboutRun = isListed(shownAbout) ? shownAbout : "";
   const noProject = projects.length > 1 && !chosen;
   const asked = isChange ? [CHANGE_FIELD] : fields;
   const answers = isChange ? { [CHANGE_FIELD.id]: request } : values;
@@ -273,8 +367,20 @@ export function StartWorkflow({
     const input = Object.fromEntries(fields.map((field) => [field.id, values[field.id] ?? ""]));
     const common = { role: role.id, workflow: id, version };
     const call: WorkflowCall = isChange
-      ? { ...common, call: "revise", revises, request }
-      : { ...common, call: "start", input, project: chosen?.id };
+      ? {
+          ...common,
+          call: "revise",
+          revises,
+          request,
+          about: about === undefined ? undefined : aboutRun || null,
+        }
+      : {
+          ...common,
+          call: "start",
+          input,
+          project: chosen?.id,
+          about: aboutRun || undefined,
+        };
     const answer = await callWorkflows(call);
     if (answer.status === 201) {
       const { id: run } = answer.body as { readonly id: string };
@@ -337,7 +443,10 @@ export function StartWorkflow({
               <select
                 className={FIELD_CLASS}
                 value={revises}
-                onChange={(event) => setRevises(event.currentTarget.value)}
+                onChange={(event) => {
+                  setRevises(event.currentTarget.value);
+                  setAbout(undefined);
+                }}
               >
                 <option value="">New document</option>
                 {changeable.map(({ run, title, project: name, publishedAt }) => (
@@ -351,6 +460,7 @@ export function StartWorkflow({
           {isChange ? null : (
             <ProjectField projects={projects} value={chosen?.id ?? ""} onChange={setProject} />
           )}
+          <AboutField documents={documents} value={aboutRun} onChange={setAbout} />
           <Fields
             fields={asked}
             values={answers}
@@ -488,6 +598,11 @@ function TaskCard({
         <p className="mt-0.5 text-sm text-muted-foreground">
           {[task.project, task.workflow, formatDate(task.openedAt)].filter(Boolean).join(" · ")}
         </p>
+        {task.about ? (
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            About: <DocumentTitle {...task.about} />
+          </p>
+        ) : null}
       </header>
       <p className="max-h-80 overflow-y-auto rounded-md bg-muted px-3 py-2 text-sm whitespace-pre-wrap">
         {content}

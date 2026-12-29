@@ -67,7 +67,10 @@ const TOOLS = [
   tool(
     "read_document",
     "Reads a document of the project, one part at a time when it is long.",
-    { id: text("An id from search_documents"), start: count("Where to start, 0 by default") },
+    {
+      id: text("An id from search_documents, or related for the document this step is about"),
+      start: count("Where to start, 0 by default"),
+    },
     { required: ["id"] },
   ),
   tool(
@@ -109,6 +112,8 @@ interface Task {
   readonly draftVersion: number;
   readonly rejection: { readonly title: string; readonly comment: string } | null;
   readonly missing: ReadonlyArray<string>;
+  /** Whether the person chose a document that this is about (company ADR 0025). */
+  readonly about?: boolean;
   /** Set for a task to carry out, which has no draft. */
   readonly work?: { readonly task: string };
 }
@@ -189,6 +194,10 @@ async function runTool(
       return [
         `${workflow === null ? `"${title}"` : `Step "${title}" of the workflow "${workflow}"`}${project ? `, project "${project.name}"` : ""}.`,
         task.open ? rulesFor(workflow) : REFUSALS.closed,
+        // Not its title: the document rules decide who receives it.
+        task.about
+          ? 'The person chose a published document that this one is about. Read it first, with read_document and the id "related". A link to it is added when this is published: do not write one.'
+          : "",
         documents ? "" : "This project has no connected documents.",
         task.tasks
           ? "The project has a backlog. Before you propose new tasks, search it for ones that already cover the same work, and tell the person about them."

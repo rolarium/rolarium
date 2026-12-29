@@ -29,6 +29,8 @@ export function messageOf({ status, body }: WorkflowAnswer): string {
       return `This project does not say where to publish: ${steps?.join(", ")}. Ask a project admin to choose a place.`;
     case "not_changeable":
       return "Someone else is changing this document, or it is no longer available. Choose another one.";
+    case "unknown_document":
+      return "The document it is about is no longer available. Choose another one.";
     case "not_created":
       return problem === "unreachable"
         ? "The place did not answer, and the task may be there already. Try again: it will not be created twice."

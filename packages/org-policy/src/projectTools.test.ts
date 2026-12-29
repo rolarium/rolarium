@@ -110,6 +110,12 @@ it("gives the agent the step, with the reason it came back", async () => {
   expect(await use("read_task")).toMatchObject({ refused: true });
 });
 
+it("points the agent to the document it is about, without its title", async () => {
+  expect((await use("read_task")).text).not.toContain("related");
+  answers.read = { status: 200, body: { ...task, about: true } };
+  expect((await use("read_task")).text).toContain('the id "related"');
+});
+
 it("reads documents for every agent that received the conversation, or not at all", async () => {
   answers.open = {
     status: 200,
