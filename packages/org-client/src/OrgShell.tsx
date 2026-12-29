@@ -31,7 +31,7 @@ import {
 import { recheckPairing, useAccount } from "./account";
 import { AboutMenu, AccountGate, AccountMenu } from "./AccountGate";
 import { activateRole, selectRole, useActiveRole, useAssignedRoles } from "./activeRole";
-import { readStepThread } from "@rolarium/policy/step-thread";
+import { readStepThread, WORK_STEP } from "@rolarium/policy/step-thread";
 import { StepPanel } from "./StepPanel";
 import { activeScreenId, CLAUDE_CODE_PATH, type Role, ROLE_HOME_PATH } from "./roles";
 
@@ -107,7 +107,9 @@ function RoleShell({
 }) {
   const showRail = !PAGES_WITHOUT_RAIL.test(pathname);
   // `/draft/<id>` before the first message, `/<environment>/<id>` after it.
-  const step = readStepThread(pathname.split("/")[2] ?? "");
+  const thread = readStepThread(pathname.split("/")[2] ?? "");
+  // A task to carry out has no draft to show.
+  const step = thread?.step === WORK_STEP ? undefined : thread;
   // In a browser T3 Code opens a thread of its own as soon as it mounts on the start page, so the
   // role's first screen must be in place before.
   const [started, setStarted] = useState(pathname !== "/" || role.screens[0].path === "/");

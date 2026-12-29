@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { callWorkflows } from "./account";
 import type { WorkflowAnswer } from "./accountContract";
@@ -9,7 +9,7 @@ import { type ProjectChoice, usePolled } from "./workflows";
 import { messageOf } from "./workflowText";
 
 /** What `server/src/projectCode.ts` of the platform repository answers. */
-interface Repository {
+export interface Repository {
   readonly id: string;
   readonly name: string;
   readonly url: string;
@@ -21,7 +21,7 @@ interface CodeProject extends ProjectChoice {
   readonly repositories: ReadonlyArray<Repository>;
 }
 
-interface Found {
+export interface Found {
   readonly id: string;
   readonly title: string;
   readonly url: string | null;
@@ -43,8 +43,10 @@ interface Tasks {
 
 const SMALL = "text-sm text-muted-foreground";
 
-/** Keeps the latest answer to what the person asked for with a click. */
-function useAsked<T>() {
+/** Keeps the latest answer to what the person asked for with a click, or to what a page needs first. */
+export function useAsked<T>(
+  first?: (ask: (question: Promise<WorkflowAnswer>) => Promise<void>) => void,
+) {
   const [data, setData] = useState<T>();
   const [problem, setProblem] = useState<string>();
   const [asking, setAsking] = useState(false);
@@ -59,6 +61,11 @@ function useAsked<T>() {
     if (answer.status === 200) setData(answer.body as T);
     else setProblem(messageOf(answer));
   };
+  const begin = useRef(() => void first?.(ask));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Asks the company server once, when the page that needs the answer appears.
+  useEffect(() => {
+    begin.current();
+  }, []);
   return { data, problem, asking, ask };
 }
 
@@ -293,7 +300,7 @@ function PullRow({
   );
 }
 
-function TitleLink({ title, url }: Found) {
+export function TitleLink({ title, url }: Omit<Found, "id">) {
   return url && /^https?:/.test(url) ? (
     <a className="underline" href={url} target="_blank" rel="noreferrer">
       {title}

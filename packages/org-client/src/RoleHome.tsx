@@ -6,6 +6,7 @@ import { useActiveRole } from "./activeRole";
 import { BackButton, ErrorText, Fields, isIncomplete, PRIMARY_CLASS } from "./form";
 import { NewTask } from "./NewTask";
 import { ProjectCode } from "./ProjectCode";
+import { ProjectTasks } from "./ProjectTasks";
 import type { Block, PromptRun, RoleButton } from "./roleConfig";
 import {
   buildPrompt,
@@ -15,14 +16,14 @@ import {
   MAX_PROMPT_LENGTH,
   type Role,
 } from "./roles";
-import { StartWorkflow, type StepToOpen, WorkflowTasks } from "./workflows";
+import { StartWorkflow, type OpenStep, WorkflowTasks } from "./workflows";
 
 /** The screens a role describes with blocks, and the workflow steps waiting for it. */
 export function RoleHome({
   onOpenStep,
 }: {
   /** Opens the conversation about a workflow step, or answers false. It is T3 Code's part. */
-  readonly onOpenStep: (step: StepToOpen) => Promise<boolean>;
+  readonly onOpenStep: OpenStep;
 }) {
   const role = useActiveRole();
   const screenId = useRouterState({
@@ -38,6 +39,8 @@ export function RoleHome({
           <WorkflowTasks key={role.id} role={role} title={screen.label} onOpenStep={onOpenStep} />
         ) : screen?.content === "project-code" ? (
           <ProjectCode key={role.id} role={role} title={screen.label} />
+        ) : screen?.content === "project-tasks" ? (
+          <ProjectTasks key={role.id} role={role} title={screen.label} onOpenStep={onOpenStep} />
         ) : screen?.content ? (
           // Another role or screen starts from its own list.
           <BlocksScreen
@@ -63,7 +66,7 @@ function BlocksScreen({
   onOpenStep,
 }: {
   readonly role: Role;
-  readonly onOpenStep: (step: StepToOpen) => Promise<boolean>;
+  readonly onOpenStep: OpenStep;
   readonly title: string;
   readonly blocks: ReadonlyArray<Block>;
 }) {

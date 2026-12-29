@@ -1,5 +1,5 @@
 import type { AccountBridge, AccountState, WorkflowCall } from "@rolarium/client/account";
-import { RoleHome } from "@rolarium/client";
+import { type OpenStep, RoleHome } from "@rolarium/client";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -703,4 +703,81 @@ it("opens a project's repository and links a task to its pull request", async ()
   await expect
     .poll(() => router.state.location.href)
     .toMatch(/^\/new\?prompt=.+&repo=https%3A%2F%2Fgithub\.com%2Facme%2Fshop$/);
+});
+
+it("starts a task in the repository the person chose, and takes it off their list", async () => {
+  const openStep = vi.fn<OpenStep>(async () => "no-repository");
+  const root = createRootRoute({ component: Outlet });
+  const org = createRoute({
+    getParentRoute: () => root,
+    path: "/org",
+    component: () => <RoleHome onOpenStep={openStep} />,
+  });
+  const opened = createRoute({ getParentRoute: () => root, path: "/new", component: () => null });
+  const router = createRouter({
+    routeTree: root.addChildren([org, opened]),
+    history: createMemoryHistory({ initialEntries: ["/org"] }),
+  });
+  const repositories = ["acme/app", "acme/shop"].map((id) => ({
+    id,
+    name: id,
+    url: `https://github.com/${id}`,
+  }));
+  const work: Array<object> = [];
+  const calls: Array<WorkflowCall> = [];
+  const url = "https://jira.example/SHOP-1";
+  const startedAt = "2026-12-29T08:00:00Z";
+  desktop.callWorkflows.mockImplementation(async (call) => {
+    switch (call.call) {
+      case "work": {
+        const projects = [{ id: "p1", name: "Shop", repositories }];
+        return { status: 200, body: { projects, work: [...work] } };
+      }
+      case "find-tasks": {
+        const tasks = [{ id: "SHOP-1", title: "Guests", url, status: "To Do" }];
+        return { status: 200, body: { tasks, more: false } };
+      }
+      case "start-work": {
+        const project = { id: "p1", name: "Shop" };
+        const about = { task: "SHOP-1", title: "Guests", url, repository: "acme/shop" };
+        if (work.length === 0) work.push({ id: "w1", project, ...about });
+        calls.push(call);
+        return { status: 201, body: { id: "w1", step: "_work", startedAt } };
+      }
+      default:
+        calls.push(call);
+        work.length = 0;
+        return { status: 204, body: null };
+    }
+  });
+  const tasks = { id: "tasks", label: "Tasks", icon: "home", type: "page", page: "project-tasks" };
+  desktop.change({
+    ...signedIn("po"),
+    user: {
+      name: "Ada",
+      email: null,
+      roles: [{ ...assigned("po"), config: { ...assigned("po").config, screens: [tasks] } }],
+    },
+  } as AccountState);
+  await using _screen = await render(<AppRoot router={router as unknown as AppRouter} />);
+
+  const start = page.getByRole("button", { name: "Start Guests" });
+  await expect.element(start).toBeDisabled();
+  await page.getByRole("combobox", { name: "Repository to work in" }).selectOptions("acme/shop");
+  await start.click();
+  await expect.element(page.getByText(/^You do not have acme\/shop/)).toBeVisible();
+  openStep.mockResolvedValue(true);
+  await page.getByRole("button", { name: "Continue Guests" }).click();
+  await expect.poll(() => openStep.mock.calls.length).toBe(2);
+  const shop = "https://github.com/acme/shop";
+  const step = { run: "w1", step: "_work", title: "SHOP-1", openedAt: startedAt, repository: shop };
+  expect(openStep.mock.calls).toEqual([[step], [step]]);
+  await page.getByRole("button", { name: "Take Guests off the list" }).click();
+  await expect.element(page.getByText("In progress")).not.toBeInTheDocument();
+  const sent = { role: "po", call: "start-work", project: "p1", task: "SHOP-1" };
+  expect(calls).toEqual([
+    { ...sent, repository: "acme/shop" },
+    { ...sent, repository: "acme/shop" },
+    { role: "po", call: "finish-work", run: "w1" },
+  ]);
 });

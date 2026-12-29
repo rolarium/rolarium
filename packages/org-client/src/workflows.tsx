@@ -47,7 +47,12 @@ export interface StepToOpen {
   readonly step: string;
   readonly title: string;
   readonly openedAt: string;
+  /** The address of the code to open it in. Without one, it opens outside any code. */
+  readonly repository?: string | undefined;
 }
+
+/** `no-repository`: this computer does not have the code. */
+export type OpenStep = (step: StepToOpen) => Promise<boolean | "no-repository">;
 
 interface Task {
   readonly runId: string;
@@ -136,7 +141,7 @@ const formatDate = (value: string) => dateFormat.format(new Date(value));
 /** Asks as the role shown, now, every few seconds and when the window comes back in front. */
 export function usePolled<T>(
   role: string,
-  call: "list" | "tasks" | "runs" | "task-templates" | "repositories",
+  call: "list" | "tasks" | "runs" | "task-templates" | "repositories" | "work",
 ) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<string>();
@@ -234,7 +239,7 @@ export function StartWorkflow({
   readonly button: RoleButton;
   readonly workflowId: string;
   readonly onBack: () => void;
-  readonly onOpenStep: (step: StepToOpen) => Promise<boolean>;
+  readonly onOpenStep: OpenStep;
 }) {
   const router = useRouter();
   const { data, error, reload } = usePolled<{
@@ -387,7 +392,7 @@ export function WorkflowTasks({
 }: {
   readonly role: Role;
   readonly title: string;
-  readonly onOpenStep: (step: StepToOpen) => Promise<boolean>;
+  readonly onOpenStep: OpenStep;
 }) {
   const tasks = usePolled<{ readonly tasks: ReadonlyArray<Task>; readonly more: boolean }>(
     role.id,
@@ -470,7 +475,7 @@ function TaskCard({
   readonly role: Role;
   readonly task: Task;
   readonly onAnswered: () => void;
-  readonly onOpenStep: (step: StepToOpen) => Promise<boolean>;
+  readonly onOpenStep: OpenStep;
 }) {
   const { type, content } = task;
   return (
@@ -533,7 +538,7 @@ function WriteStep({
   readonly role: Role;
   readonly task: Task;
   readonly onAnswered: () => void;
-  readonly onOpenStep: (step: StepToOpen) => Promise<boolean>;
+  readonly onOpenStep: OpenStep;
 }) {
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState(false);

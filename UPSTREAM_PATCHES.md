@@ -66,7 +66,7 @@ Release di partenza: `v0.1.18`.
 File nuovi nelle cartelle di T3 Code:
 
 - `apps/web/src/routes/_chat.org.tsx`: pagina `/org`.
-- `apps/web/src/useOpenStep.ts`: apre la chat di un passaggio di workflow.
+- `apps/web/src/useOpenStep.ts`: apre la chat di un passaggio di workflow o di un'attività, nel suo repository.
 - `apps/web/src/routes/_chat.claude-code.tsx`: pagina `/claude-code`.
 - `apps/web/src/components/OrgClaudeTerminal.tsx`: schermata con il Claude Code originale.
 - `apps/server/src/orgClaudeTerminal.ts`: decide che cosa avvia un terminale.
