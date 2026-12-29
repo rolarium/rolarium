@@ -528,6 +528,7 @@ describe("callWorkflows", () => {
       { call: "cancel", role: "qa", run: "r-1" },
       { call: "publish", role: "qa", run: "r-1" },
       { call: "start", role: "qa", workflow: "prd", version: 1, input: {} },
+      { call: "revise", role: "qa", workflow: "prd", version: 1, revises: "r-1", request: "x" },
       { call: "answer", role: "qa", run: "r-1", position: 0, outcome: "done", result: "x" },
     ]) {
       expect((await account.callWorkflows(call))?.status).toBe(404);
@@ -540,6 +541,7 @@ describe("callWorkflows", () => {
       "DELETE /api/workflow-runs/r-1",
       "POST /api/workflow-runs/r-1/publish",
       "POST /api/workflows/prd/runs",
+      "POST /api/workflows/prd/runs",
       "POST /api/workflow-tasks/r-1/0",
     ]);
     for (const call of [
@@ -551,11 +553,12 @@ describe("callWorkflows", () => {
       { call: "run", role: "qa", run: ".." },
       { call: "publish", role: "qa", run: "a/b" },
       { call: "start", role: "qa", workflow: "a/b" },
+      { call: "revise", role: "qa", workflow: "a/b" },
       { call: "answer", role: "qa", run: "r-1", position: "../0" },
     ]) {
       expect(await account.callWorkflows(call)).toBeNull();
     }
-    expect(requests).toHaveLength(8);
+    expect(requests).toHaveLength(9);
     online = false;
     expect(await account.callWorkflows(list)).toEqual({ status: 0, body: null });
   });

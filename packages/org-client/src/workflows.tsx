@@ -27,6 +27,15 @@ interface Startable {
   readonly fields: ReadonlyArray<ButtonField>;
 }
 
+/** A published document that a new run can change. */
+interface Changeable {
+  readonly run: string;
+  readonly workflow: string;
+  readonly project: string;
+  readonly title: string;
+  readonly publishedAt: string;
+}
+
 export interface ProjectChoice {
   readonly id: string;
   readonly name: string;
@@ -104,6 +113,9 @@ const viewName = (view: string | null) => (view === null ? "Complete document" :
 const POLL_MS = 15_000;
 /** The server opens the next step a moment after an answer. */
 const NEXT_STEP_MS = 1_500;
+/** For the first step of a run, which the person who starts it is often the one to do. */
+const FIRST_STEP_MS = 400;
+const FIRST_STEP_ATTEMPTS = 10;
 
 const OUTCOMES: Record<Outcome, string> = {
   done: "Handed in",
@@ -154,6 +166,22 @@ export function usePolled<T>(
   return { data, error, reload };
 }
 
+/** The step to write that a run just started has for this role, once the server opens it. */
+async function findFirstStep(role: string, run: string): Promise<StepToOpen | undefined> {
+  for (let attempt = 0; attempt < FIRST_STEP_ATTEMPTS; attempt++) {
+    const { status, body } = await callWorkflows({ role, call: "tasks" });
+    const { tasks } =
+      status === 200 ? (body as { readonly tasks: ReadonlyArray<Task> }) : { tasks: [] };
+    const task = tasks.find(({ runId }) => runId === run);
+    if (task) {
+      const { stepId: step, title, openedAt } = task;
+      return task.type === "chat" ? { run, step, title, openedAt } : undefined;
+    }
+    await new Promise((resolve) => setTimeout(resolve, FIRST_STEP_MS));
+  }
+  return undefined;
+}
+
 /** Nothing to choose for someone who is in one project. */
 export function ProjectField({
   projects,
@@ -187,51 +215,76 @@ export function ProjectField({
   );
 }
 
+const CHANGE_FIELD: ButtonField = {
+  id: "request",
+  label: "What should change?",
+  placeholder: "The agent starts from the published text",
+  multiline: true,
+};
+
 /** What a button that starts a workflow opens. */
 export function StartWorkflow({
   role,
   button,
   workflowId,
   onBack,
+  onOpenStep,
 }: {
   readonly role: Role;
   readonly button: RoleButton;
   readonly workflowId: string;
   readonly onBack: () => void;
+  readonly onOpenStep: (step: StepToOpen) => Promise<boolean>;
 }) {
   const router = useRouter();
   const { data, error, reload } = usePolled<{
     readonly startable: ReadonlyArray<Startable>;
     readonly projects: ReadonlyArray<ProjectChoice>;
+    /** Absent from an older server. */
+    readonly changeable?: ReadonlyArray<Changeable>;
   }>(role.id, "list");
   const [values, setValues] = useState<Values>({});
   const [project, setProject] = useState("");
+  /** The run that published the document to change. Empty for a new one. */
+  const [revises, setRevises] = useState("");
+  const [request, setRequest] = useState("");
   const [state, setState] = useState<"editing" | "sending" | "started">("editing");
   const [problem, setProblem] = useState<string>();
   const workflow = data?.startable.find(({ id }) => id === workflowId);
   const tasks = role.screens.find(({ content }) => content === "workflow-tasks");
+  const changeable = data?.changeable?.filter((item) => item.workflow === workflowId) ?? [];
+  const isChange = revises !== "";
   const fields = workflow?.fields ?? [];
   const projects = data?.projects ?? [];
   const chosen = projects.length === 1 ? projects[0] : projects.find(({ id }) => id === project);
   const noProject = projects.length > 1 && !chosen;
-  const tooLong = fields.find(({ id }) => (values[id]?.length ?? 0) > MAX_ANSWER_LENGTH);
+  const asked = isChange ? [CHANGE_FIELD] : fields;
+  const answers = isChange ? { [CHANGE_FIELD.id]: request } : values;
+  const tooLong = asked.find(({ id }) => (answers[id]?.length ?? 0) > MAX_ANSWER_LENGTH);
 
   const start = async ({ id, version }: Startable) => {
     setState("sending");
     setProblem(undefined);
     const input = Object.fromEntries(fields.map((field) => [field.id, values[field.id] ?? ""]));
-    const call: WorkflowCall = {
-      role: role.id,
-      call: "start",
-      workflow: id,
-      version,
-      input,
-      project: chosen?.id,
-    };
+    const common = { role: role.id, workflow: id, version };
+    const call: WorkflowCall = isChange
+      ? { ...common, call: "revise", revises, request }
+      : { ...common, call: "start", input, project: chosen?.id };
     const answer = await callWorkflows(call);
-    if (answer.status === 201) return setState("started");
+    if (answer.status === 201) {
+      const { id: run } = answer.body as { readonly id: string };
+      const step = await findFirstStep(role.id, run);
+      // Opening it leaves this page. Otherwise the step waits in its own screen.
+      if (!step || !(await onOpenStep(step).catch(() => false))) setState("started");
+      return;
+    }
     setState("editing");
-    if (answer.status === 409) {
+    const { error: refusal } = (answer.body ?? {}) as { readonly error?: unknown };
+    if (refusal === "not_changeable") {
+      setRevises("");
+      setProblem(messageOf(answer));
+      void reload();
+    } else if (answer.status === 409) {
       setProblem("The workflow has just changed. Check the fields and start it again.");
       void reload();
     } else if (answer.status === 0) {
@@ -273,25 +326,46 @@ export function StartWorkflow({
         </>
       ) : workflow ? (
         <>
-          <ProjectField projects={projects} value={chosen?.id ?? ""} onChange={setProject} />
+          {changeable.length > 0 || isChange ? (
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              Document
+              <select
+                className={FIELD_CLASS}
+                value={revises}
+                onChange={(event) => setRevises(event.currentTarget.value)}
+              >
+                <option value="">New document</option>
+                {changeable.map(({ run, title, project: name, publishedAt }) => (
+                  <option key={run} value={run}>
+                    Change “{title}” · {name} · {formatDate(publishedAt)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {isChange ? null : (
+            <ProjectField projects={projects} value={chosen?.id ?? ""} onChange={setProject} />
+          )}
           <Fields
-            fields={fields}
-            values={values}
-            onChange={(id, value) => setValues((current) => ({ ...current, [id]: value }))}
+            fields={asked}
+            values={answers}
+            onChange={(id, value) =>
+              isChange ? setRequest(value) : setValues((current) => ({ ...current, [id]: value }))
+            }
           />
-          {tooLong ? <TooLong what={tooLong.label} text={values[tooLong.id]!} /> : null}
+          {tooLong ? <TooLong what={tooLong.label} text={answers[tooLong.id]!} /> : null}
           {problem ? <ErrorText>{problem}</ErrorText> : null}
           <button
             type="submit"
             disabled={
               state === "sending" ||
-              noProject ||
-              isIncomplete(fields, values) ||
+              (noProject && !isChange) ||
+              isIncomplete(asked, answers) ||
               tooLong !== undefined
             }
             className={`${PRIMARY_CLASS} self-start`}
           >
-            Start
+            {state === "sending" ? "Starting…" : "Start"}
           </button>
         </>
       ) : error ? (

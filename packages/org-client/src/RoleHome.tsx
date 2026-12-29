@@ -78,7 +78,13 @@ function BlocksScreen({
     switch (run.type) {
       case "workflow":
         return (
-          <StartWorkflow role={role} button={open} workflowId={run.workflow} onBack={onBack} />
+          <StartWorkflow
+            role={role}
+            button={open}
+            workflowId={run.workflow}
+            onBack={onBack}
+            onOpenStep={onOpenStep}
+          />
         );
       case "task":
         return (

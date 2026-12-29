@@ -76,6 +76,12 @@ export function readWorkflowCall(value: unknown): WorkflowRequest | null {
       const path = `/api/workflows/${workflow}/runs`;
       return { role, method: "POST", path, body: { version, input, project } };
     }
+    case "revise": {
+      const { workflow, version, revises, request } = call;
+      if (!isId(workflow)) return null;
+      const path = `/api/workflows/${workflow}/runs`;
+      return { role, method: "POST", path, body: { version, revises, request } };
+    }
     case "answer": {
       const { run, position, outcome, result } = call;
       if (!isId(run) || !Number.isSafeInteger(position)) return null;
