@@ -266,7 +266,14 @@ it("starts a workflow from a button and answers the steps that wait", async () =
     markdown: "The public part",
   };
   let tasks: Array<unknown> = [
-    { ...task, position: 0, type: "chat", title: "Write", content: "Write about SSO" },
+    {
+      ...task,
+      position: 0,
+      type: "chat",
+      title: "Write",
+      content: "Write about SSO",
+      about: { title: "Access", url: null },
+    },
     { ...task, position: 1, type: "approval", title: "Check", content: "Mine", ownWork: true },
     {
       ...task,
@@ -286,7 +293,14 @@ it("starts a workflow from a button and answers the steps that wait", async () =
         { id: "p1", name: "Shop" },
         { id: "p2", name: "Vault" },
       ];
-      const startable = [{ id: "prd", version: 3, name: "PRD", fields }];
+      const startable = [{ id: "prd", version: 3, name: "PRD", fields, about: ["brief"] }];
+      const brief = { template: "brief", project: "p2", publishedAt: task.openedAt, related: [] };
+      const done = [{ run: "d1", title: "Earlier", url: "https://wiki.example/2" }];
+      const documents = [
+        { ...brief, run: "b1", title: "Access", related: done },
+        { ...brief, run: "b2", title: "Of the shop", project: "p1" },
+        { ...brief, run: "b3", title: "Another kind", template: "adr" },
+      ];
       const changeable = [
         { run: "old", workflow: "prd", project: "Shop", title: "Pay", publishedAt: task.openedAt },
         {
@@ -297,7 +311,7 @@ it("starts a workflow from a button and answers the steps that wait", async () =
           publishedAt: task.openedAt,
         },
       ];
-      return { status: 200, body: { startable, projects, changeable } };
+      return { status: 200, body: { startable, projects, changeable, published: documents } };
     }
     if (call.call === "tasks") return { status: 200, body: { tasks, more: false } };
     if (call.call === "runs") {
@@ -365,13 +379,20 @@ it("starts a workflow from a button and answers the steps that wait", async () =
   await expect.element(page.getByText(/^Someone else is changing this/)).toBeVisible();
   await page.getByLabelText("Topic").fill("SSO");
   await expect.element(page.getByRole("button", { name: "Start" })).toBeDisabled();
+  const about = page.getByRole("combobox", { name: "About" });
+  await expect.element(about).not.toBeInTheDocument();
   await page.getByRole("combobox", { name: "Project" }).selectOptions("Vault");
+  expect(about.element().querySelectorAll("option")).toHaveLength(2);
+  await about.selectOptions("b1");
+  const earlier = page.getByRole("link", { name: "Earlier" });
+  await expect.element(earlier).toHaveAttribute("href", "https://wiki.example/2");
   await page.getByRole("button", { name: "Start" }).click();
   await page.getByRole("button", { name: "Open To do" }).click();
   const first = { run: "r1", step: "draft", title: "Write", openedAt: task.openedAt };
   expect(openStep).toHaveBeenCalledExactlyOnceWith(first);
 
   await expect.element(page.getByText(/^Someone else must approve this/)).toBeVisible();
+  await expect.element(page.getByText("About: Access")).toBeVisible();
   const mine = page.getByRole("article", { name: "Check" });
   await expect.element(mine.getByRole("button", { name: "Approve" })).not.toBeInTheDocument();
   await page.getByText("View “official” · Wiki").first().click();
@@ -403,7 +424,15 @@ it("starts a workflow from a button and answers the steps that wait", async () =
   // How often it saves meanwhile depends on the clock.
   expect(calls.filter(({ call }) => call !== "draft")).toEqual([
     { role, call: "revise", workflow: "prd", version: 3, revises: "old", request: "No card" },
-    { role, call: "start", workflow: "prd", version: 3, input: { topic: "SSO" }, project: "p2" },
+    {
+      role,
+      call: "start",
+      workflow: "prd",
+      version: 3,
+      input: { topic: "SSO" },
+      project: "p2",
+      about: "b1",
+    },
     { role, call: "publish", run: "r1" },
     { role, call: "answer", run: "r1", position: 0, outcome: "done", result: "Too short" },
     { role, call: "answer", run: "r1", position: 0, outcome: "done", result: "The text" },

@@ -71,6 +71,8 @@ export type WorkflowCall = { readonly role: string } & (
       readonly input: Readonly<Record<string, string>>;
       /** Needed only from someone who is in more than one. */
       readonly project?: string | undefined;
+      /** The run that published the document it is about (ADR 0025). */
+      readonly about?: string | undefined;
     }
   /** Starts a run that changes what `revises`, an earlier one, published. */
   | {
@@ -79,6 +81,8 @@ export type WorkflowCall = { readonly role: string } & (
       readonly version: number;
       readonly revises: string;
       readonly request: string;
+      /** Null removes the link that the document has; without it, the link stays. */
+      readonly about?: string | null | undefined;
     }
   /** The code of a project: `repository` and `pull` are ids of the company server. */
   | { readonly call: "pulls"; readonly project: string; readonly repository: string }
