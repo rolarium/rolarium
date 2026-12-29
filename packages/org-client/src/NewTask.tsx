@@ -5,7 +5,7 @@ import { BackButton, ErrorText, PRIMARY_CLASS, SECONDARY_CLASS } from "./form";
 import type { RoleButton } from "./roleConfig";
 import type { Role } from "./roles";
 import { StepDraft } from "./StepDraft";
-import { type ProjectChoice, ProjectField, type StepToOpen, usePolled } from "./workflows";
+import { type ProjectChoice, ProjectField, type OpenStep, usePolled } from "./workflows";
 import { messageOf } from "./workflowText";
 
 /** What the company server answers for a new task: its conversation is like that of a step. */
@@ -35,7 +35,7 @@ export function NewTask({
   readonly button: RoleButton;
   readonly templateId: string;
   readonly onBack: () => void;
-  readonly onOpenStep: (step: StepToOpen) => Promise<boolean>;
+  readonly onOpenStep: OpenStep;
 }) {
   const { data, error } = usePolled<{
     readonly templates: ReadonlyArray<{ readonly id: string; readonly name: string }>;

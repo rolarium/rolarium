@@ -35,6 +35,8 @@ export function messageOf({ status, body }: WorkflowAnswer): string {
         : publishingProblem(problem ?? "");
     case "not_connected":
       return "This project has no place for tasks. Ask a project admin to connect one.";
+    case "repository_required":
+      return "The project's repositories changed. Reload the page and choose one.";
     case "busy":
       return "The task is being created. Wait a moment.";
     case "outdated":

@@ -591,7 +591,16 @@ describe("callWorkflows", () => {
     await account.callWorkflows({ ...code, call: "find-tasks", search: "a&b" });
     await account.callWorkflows({ ...code, call: "link-task", pull: "../7", task: "S-1" });
     await account.callWorkflows({ ...code, call: "pulls", project: ".." });
+    await account.callWorkflows({ call: "work", role: "qa" });
+    await account.callWorkflows({ ...code, call: "start-work", task: "S-1" });
+    await account.callWorkflows({ call: "finish-work", role: "qa", run: "w-1" });
+    await account.callWorkflows({ call: "finish-work", role: "qa", run: "../w" });
     const path = "/api/workflow-conversations/r-1/draft";
+    expect(requests.splice(-3)).toEqual([
+      "GET /api/task-work",
+      "POST /api/task-work",
+      "DELETE /api/task-work/w-1",
+    ]);
     expect(requests).toEqual([
       `GET ${path}`,
       `GET ${path}/tasks?search=a%26b%3Dc&destination=claudeAgent`,

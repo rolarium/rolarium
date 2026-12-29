@@ -5,7 +5,7 @@ import type { ConversationAnswer, ConversationCall } from "./conversationCall.ts
 import { setActiveAccount } from "./limitsFile.ts";
 import { noteDestination, projectServerFor, startProjectTools } from "./projectTools.ts";
 import type { RoleLimits } from "./roleLimits.ts";
-import { readStepThread, stepThreadId } from "./stepThread.ts";
+import { readStepThread, stepThreadId, WORK_STEP } from "./stepThread.ts";
 
 const about = { run: "0f8fad5b-d9cb-469f-a165-70867728950e", step: "draft_2" };
 const role: RoleLimits = {
@@ -172,4 +172,23 @@ it("leaves the creation of a task to the person", async () => {
   expect(text).toContain('"New: Defect", project');
   expect(text).toContain("You cannot create the task");
   expect(text).not.toContain("hand in");
+});
+
+it("lets the agent read a task to carry out, whose title waits for the document rules", async () => {
+  threadId = stepThreadId({ run: about.run, step: WORK_STEP }, "0000000a");
+  const work = { task: "SHOP-1", repository: "acme/shop" };
+  answers.read = {
+    status: 200,
+    body: { ...task, title: "Secret plan", workflow: null, draft: "", tasks: true, work },
+  };
+  const { text } = await use("read_task");
+  expect(text).toContain('task "SHOP-1"');
+  expect(text).not.toContain("Secret plan");
+  expect(text).not.toContain("draft");
+  const { result } = (await (await post({ id: 1, method: "tools/list" })).json()) as {
+    result: { tools: Array<{ name: string }> };
+  };
+  expect(result.tools.map(({ name }) => name)).not.toContain("save_draft");
+  expect((await use("save_draft", { content: "x", based_on: 0 })).refused).toBe(true);
+  expect(calls.some(({ call }) => call === "save")).toBe(false);
 });

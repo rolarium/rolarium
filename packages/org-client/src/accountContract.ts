@@ -45,13 +45,21 @@ export const WORKFLOWS_PATH = "/api/rolarium/workflows";
  * page: the server checks that the person has it.
  */
 export type WorkflowCall = { readonly role: string } & (
-  | { readonly call: "list" | "tasks" | "runs" | "task-templates" | "repositories" }
+  | { readonly call: "list" | "tasks" | "runs" | "task-templates" | "repositories" | "work" }
   /** A task to write from a template, without a workflow. */
   | {
       readonly call: "new-task";
       readonly template: string;
       readonly project?: string | undefined;
     }
+  /** A task of a project to carry out, in one of its repositories. */
+  | {
+      readonly call: "start-work";
+      readonly project: string;
+      readonly task: string;
+      readonly repository?: string | undefined;
+    }
+  | { readonly call: "finish-work"; readonly run: string }
   /** Creates it with the text of that `version`, which the person saw. */
   | { readonly call: "create-task"; readonly run: string; readonly version: number }
   /** `publish` tries again after a failure. */

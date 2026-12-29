@@ -18,7 +18,8 @@ export interface RoleScreen {
   readonly content?:
     | { readonly title: string; readonly blocks: ReadonlyArray<Block> }
     | "workflow-tasks"
-    | "project-code";
+    | "project-code"
+    | "project-tasks";
 }
 
 export interface Role {
@@ -67,8 +68,11 @@ function toScreen(screen: ScreenConfig): ReadonlyArray<RoleScreen> {
   const { id, label, icon } = screen;
   switch (screen.type) {
     case "page": {
-      if (screen.page === "workflow-tasks" || screen.page === "project-code") {
-        return [{ id, label, icon, path: ownPath(id), content: screen.page }];
+      switch (screen.page) {
+        case "workflow-tasks":
+        case "project-code":
+        case "project-tasks":
+          return [{ id, label, icon, path: ownPath(id), content: screen.page }];
       }
       const path = PAGE_PATHS[screen.page];
       return path === undefined ? [] : [{ id, label, icon, path }];

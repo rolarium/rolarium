@@ -2,6 +2,12 @@ const PREFIX = "rolarium-";
 const STEP_THREAD =
   /^rolarium-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})-(\w{1,32})-[0-9a-f]{8}$/;
 
+/**
+ * Stands for the step in a conversation about a task to carry out (company ADR 0024). No step of a
+ * workflow can have it.
+ */
+export const WORK_STEP = "_work";
+
 /** A step of a workflow run, whose conversation may read the project's documents. */
 export interface WorkflowStep {
   readonly run: string;
