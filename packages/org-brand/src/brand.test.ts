@@ -86,8 +86,9 @@ describe("identity", () => {
   // Each of these would mix our app with an installed T3 Code, or send data to T3.
   // The last ones install T3 Code, whose server would not apply the role's limits.
   const T3_ONLY =
-    /com\.t3tools\.(?:t3code|T3Code)|["'`]t3code(?:-dev)?:(?:\/\/|["'`])|["']\.t3["']|ingest\.t3\.codes|t3code-backend|t3code\.service|github\.com\/pingdotgg\/t3code\/(?:releases|issues\/new)|t3\.codes\/install\.|npx t3\b/;
+    /com\.t3tools\.(?:t3code|T3Code)|["'`]t3code(?:-dev)?:(?:\/\/|["'`])|["']\.t3["']|ingest\.t3\.codes|t3code-backend|t3code\.service|github\.com\/pingdotgg\/t3code\/(?:releases|issues\/new)|t3\.codes\/install\.|npx t3\b|"t3\.(?:exe|cmd)"|\$HOME\/\.t3\b|\$\w+\/t3\b/;
   const KEPT: Readonly<Record<string, string>> = {
+    "apps/server/src/device/SshDeviceHost.ts": "finds the next one on another computer",
     "apps/server/src/device/sshDevice.raw.cjs": "runs on another computer",
     "apps/web/src/components/settings/MobileAppSettingsRow.tsx":
       "T3 Code's mobile app, never shown",
@@ -110,7 +111,8 @@ describe("identity", () => {
         ),
       )
       .filter(
-        (path) => /\.(?:[cm]?[jt]sx?)$/.test(path) && !/\.test\.|testkit|fixtures/i.test(path),
+        (path) =>
+          /\.(?:[cm]?[jt]sx?)$/.test(path) && !/\.test\.|testkit|TestHarness|fixtures/i.test(path),
       );
     const found = files.filter((path) => {
       const content = read(path);

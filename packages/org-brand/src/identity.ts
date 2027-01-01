@@ -9,6 +9,9 @@ const T3_APP_ID = "com.t3tools.t3code";
 
 type Replacements = ReadonlyArray<readonly [find: string, replacement: string]>;
 
+const ownExecutable = (...extensions: ReadonlyArray<"" | ".exe" | ".cmd">): Replacements =>
+  extensions.map((extension) => [`"t3${extension}"`, `"${COMMAND}${extension}"`]);
+
 const HOME: Replacements = [['".t3"', '".rolarium"']];
 const OWN_ID: Replacements = [[T3_APP_ID, APP_ID]];
 const OWN_REPOSITORY: Replacements = [[T3_REPOSITORY, REPOSITORY]];
@@ -41,8 +44,13 @@ export const IDENTITY: Readonly<Record<string, Replacements>> = {
   "apps/server/src/serviceLauncher.ts": [
     ['localAppData, "t3code"', 'localAppData, "rolarium"'],
     ["`t3code-${domain}", "`rolarium-${domain}"],
+    ...ownExecutable("", ".exe"),
   ],
   "scripts/build-desktop-artifact.ts": [
+    // The server package for WSL.
+    ["`t3-linux-${arch}`", `\`${COMMAND}-linux-\${arch}\``],
+    ["`${stem}/t3`", `\`\${stem}/${COMMAND}\``],
+    ["`t3-${appVersion}-linux-", `\`${COMMAND}-\${appVersion}-linux-`],
     [`DESKTOP_APP_ID = "${T3_APP_ID}"`, `DESKTOP_APP_ID = "${APP_ID}"`],
     ["com.t3tools.T3Code", "io.github.rolarium.Rolarium"],
     [`/usr/share/metainfo/${T3_APP_ID}`, `/usr/share/metainfo/${APP_ID}`],
@@ -56,7 +64,7 @@ export const IDENTITY: Readonly<Record<string, Replacements>> = {
   ],
 
   // The command in a terminal. `brand.ts` renames it in texts; these are file names and the names
-  // that the program compares. The executable inside a server package stays `t3`.
+  // that the program compares. The npm package, which we do not publish, stays `t3`.
   "apps/desktop/src/app/DesktopCliCommand.ts": [
     ['path.join(directory, "t3")', `path.join(directory, "${COMMAND}")`],
     ['["t3.cmd", "t3.exe"] : ["t3"]', `["${COMMAND}.cmd", "${COMMAND}.exe"] : ["${COMMAND}"]`],
@@ -65,11 +73,13 @@ export const IDENTITY: Readonly<Record<string, Replacements>> = {
     ['"t3.cmd" : "t3"', `"${COMMAND}.cmd" : "${COMMAND}"`],
   ],
   "apps/desktop/src/wsl/wslCliCommand.ts": [
+    ["$HOME/.t3}", "$HOME/.rolarium}"],
     ["$local_bin/t3", `$local_bin/${COMMAND}`],
     ["$home_bin/t3", `$home_bin/${COMMAND}`],
     ["$entry/t3", `$entry/${COMMAND}`],
     ["${entry%/}/t3", `\${entry%/}/${COMMAND}`],
     ["$dir/t3", `$dir/${COMMAND}`],
+    ["$runtime_dir/t3", `$runtime_dir/${COMMAND}`],
   ],
   "apps/server/src/binCli.ts": [
     ['Command.make("t3"', `Command.make("${COMMAND}"`],
@@ -78,16 +88,39 @@ export const IDENTITY: Readonly<Record<string, Replacements>> = {
   "apps/server/src/cli/invocation.ts": [
     ['resolveCommandPath("t3")', `resolveCommandPath("${COMMAND}")`],
     ["`t3 ${", `\`${COMMAND} \${`],
+    ["versions\\/[^/]+\\/t3$/", `versions\\/[^/]+\\/${COMMAND}$/`],
   ],
   "apps/server/src/cli/update.ts": [
-    ['["t3", "update"]', `["${COMMAND}", "update"]`],
+    ...ownExecutable("", ".cmd"),
     ["/t3code.service", "/rolarium.service"],
   ],
   "apps/server/src/cliVersion.ts": [["[1mt3", `[1m${COMMAND}`]],
   "apps/server/src/feedback/FeedbackReport.ts": [['"t3",', `"${COMMAND}",`]],
 
+  // The server package for remote computers and for WSL: its archive, the executable inside it, and
+  // the launchers that lead to it.
+  "apps/server/src/bin.ts": ownExecutable(""),
+  "apps/server/src/cli/uninstall.ts": ownExecutable("", ".cmd"),
+  "apps/server/src/cloud/pinnedRuntime.ts": ownExecutable("", ".exe", ".cmd"),
+  "apps/server/src/cloud/serviceLauncherClient.ts": ownExecutable("", ".cmd"),
+  "apps/desktop/src/backend/DesktopBackendConfiguration.ts": [
+    ["${runtime.linuxAppRoot}/t3", `\${runtime.linuxAppRoot}/${COMMAND}`],
+  ],
+  "scripts/smoke-cli-archive.ts": ownExecutable("", ".exe"),
+  "scripts/build-cli-archive.ts": [
+    ...ownExecutable("", ".exe"),
+    // The build still writes `dist-exe/t3`; the archive renames it.
+    [
+      'path.join(serverDir, "dist-exe", executableName)',
+      `path.join(serverDir, "dist-exe", executableName.replace("${COMMAND}", "t3"))`,
+    ],
+    ["return `t3-${version}-", `return \`${COMMAND}-\${version}-`],
+  ],
+
   // T3 Code's installers, for another computer or this one: its server ignores the role's limits.
   "apps/server/src/cli/install.ts": [
+    ...ownExecutable("", ".exe", ".cmd"),
+    ["A t3.cmd cannot", `A ${COMMAND}.cmd cannot`],
     ["irm https://t3.codes/install.ps1 | iex", RELEASES_PAGE],
     ["curl -fsSL https://t3.codes/install.sh | sh", RELEASES_PAGE],
     ["Keep using npx t3.", "Move it to another folder."],
@@ -96,13 +129,30 @@ export const IDENTITY: Readonly<Record<string, Replacements>> = {
     ["npx t3@${target.descriptor.serverVersion} pair", `${COMMAND} pair`],
   ],
   "apps/server/src/cloud/servicePreflight.ts": [
+    ["~/.local/bin/t3", `~/.local/bin/${COMMAND}`],
+    ["launcher)\\/t3$/", `launcher)\\/${COMMAND}$/`],
+    ["/runtime/launcher/t3", `/runtime/launcher/${COMMAND}`],
+    ["/launcher\\/t3$/", `/launcher\\/${COMMAND}$/`],
     ["curl -fsSL https://t3.codes/install.sh | T3CODE_VERSION=${version} sh", RELEASES_PAGE],
   ],
   "apps/web/src/components/InstallT3Commands.tsx": [
     ["irm https://t3.codes/install.ps1 | iex", RELEASES_PAGE],
     ["curl -fsSL https://t3.codes/install.sh | sh", RELEASES_PAGE],
   ],
-  "packages/ssh/src/tunnel.ts": [["https://t3.codes/install.sh", RELEASES_PAGE]],
+  "packages/ssh/src/tunnel.ts": [
+    ["https://t3.codes/install.sh", RELEASES_PAGE],
+    // With T3 Code's folder, a T3 Code of the same version on that computer would start instead.
+    ["$HOME/.t3", "$HOME/.rolarium"],
+    ["readlink .t3", "readlink .rolarium"],
+    ["command -v t3 ", `command -v ${COMMAND} `],
+    ["$T3_RUNTIME_DIR/t3", `$T3_RUNTIME_DIR/${COMMAND}`],
+    ["$T3_STAGING/t3", `$T3_STAGING/${COMMAND}`],
+    ['T3_ARCHIVE="t3-', `T3_ARCHIVE="${COMMAND}-`],
+    ['"t3 $T3_ARCHIVE_VERSION"', `"${COMMAND} $T3_ARCHIVE_VERSION"`],
+    ["download t3 %s", `download ${COMMAND} %s`],
+    ["install t3 %s", `install ${COMMAND} %s`],
+    ["The t3 %s", `The ${COMMAND} %s`],
+  ],
 
   // T3 Code's phone app, which ignores them too. We have none.
   "apps/web/src/components/settings/SettingsPanels.tsx": [
@@ -133,7 +183,10 @@ export const IDENTITY: Readonly<Record<string, Replacements>> = {
   "apps/desktop/src/compileCache.ts": [['"t3code"', '"rolarium"']],
   "apps/desktop/src/snapShot/GnomeCaptureSetup.ts": [['"t3code"', '"rolarium"']],
   "apps/desktop/src/snapShot/HyprlandSnapShot.ts": [['"t3code"', '"rolarium"']],
-  "apps/desktop/src/wsl/DesktopWslEnvironment.ts": [["$HOME/.t3/", "$HOME/.rolarium/"]],
+  "apps/desktop/src/wsl/DesktopWslEnvironment.ts": [
+    ["$HOME/.t3/", "$HOME/.rolarium/"],
+    ["$1/t3", `$1/${COMMAND}`],
+  ],
   "apps/server/src/cli/browser.ts": HOME,
   "apps/server/src/cliCompileCache.ts": [['"t3code"', '"rolarium"']],
   "apps/server/src/os-jank.ts": HOME,
@@ -184,6 +237,7 @@ export const IDENTITY: Readonly<Record<string, Replacements>> = {
   // A T3 Code server would not apply the role's limits.
   "packages/shared/src/cliRelease.ts": [
     ...OWN_REPOSITORY,
+    ["`t3-${version}", `\`${COMMAND}-\${version}`],
     ["https://t3.codes/download?channel=nightly", RELEASES_PAGE],
     ['"https://t3.codes/download"', `"${RELEASES_PAGE}"`],
   ],
