@@ -1,5 +1,8 @@
 /** Where our code, releases and issues are. We own no domain, so the app's id is GitHub's. */
 const REPOSITORY = "rolarium/rolarium";
+export const RELEASES_PAGE = `https://github.com/${REPOSITORY}/releases`;
+/** T3 Code's is `t3`: with the same name, only one of the two would run in a terminal. */
+export const COMMAND = "rolarium";
 const APP_ID = "io.github.rolarium.rolarium";
 const T3_REPOSITORY = "pingdotgg/t3code";
 const T3_APP_ID = "com.t3tools.t3code";
@@ -52,6 +55,69 @@ export const IDENTITY: Readonly<Record<string, Replacements>> = {
     ['homepage: "https://t3.codes"', `homepage: "https://github.com/${REPOSITORY}"`],
   ],
 
+  // The command in a terminal. `brand.ts` renames it in texts; these are file names and the names
+  // that the program compares. The executable inside a server package stays `t3`.
+  "apps/desktop/src/app/DesktopCliCommand.ts": [
+    ['path.join(directory, "t3")', `path.join(directory, "${COMMAND}")`],
+    ['["t3.cmd", "t3.exe"] : ["t3"]', `["${COMMAND}.cmd", "${COMMAND}.exe"] : ["${COMMAND}"]`],
+  ],
+  "apps/desktop/src/app/DesktopCliShim.ts": [
+    ['"t3.cmd" : "t3"', `"${COMMAND}.cmd" : "${COMMAND}"`],
+  ],
+  "apps/desktop/src/wsl/wslCliCommand.ts": [
+    ["$local_bin/t3", `$local_bin/${COMMAND}`],
+    ["$home_bin/t3", `$home_bin/${COMMAND}`],
+    ["$entry/t3", `$entry/${COMMAND}`],
+    ["${entry%/}/t3", `\${entry%/}/${COMMAND}`],
+    ["$dir/t3", `$dir/${COMMAND}`],
+  ],
+  "apps/server/src/binCli.ts": [
+    ['Command.make("t3"', `Command.make("${COMMAND}"`],
+    ['commandPath: ["t3"', `commandPath: ["${COMMAND}"`],
+  ],
+  "apps/server/src/cli/invocation.ts": [
+    ['resolveCommandPath("t3")', `resolveCommandPath("${COMMAND}")`],
+    ["`t3 ${", `\`${COMMAND} \${`],
+  ],
+  "apps/server/src/cli/update.ts": [
+    ['["t3", "update"]', `["${COMMAND}", "update"]`],
+    ["/t3code.service", "/rolarium.service"],
+  ],
+  "apps/server/src/cliVersion.ts": [["[1mt3", `[1m${COMMAND}`]],
+  "apps/server/src/feedback/FeedbackReport.ts": [['"t3",', `"${COMMAND}",`]],
+
+  // T3 Code's installers, for another computer or this one: its server ignores the role's limits.
+  "apps/server/src/cli/install.ts": [
+    ["irm https://t3.codes/install.ps1 | iex", RELEASES_PAGE],
+    ["curl -fsSL https://t3.codes/install.sh | sh", RELEASES_PAGE],
+    ["Keep using npx t3.", "Move it to another folder."],
+  ],
+  "apps/server/src/cli/pair.ts": [
+    ["npx t3@${target.descriptor.serverVersion} pair", `${COMMAND} pair`],
+  ],
+  "apps/server/src/cloud/servicePreflight.ts": [
+    ["curl -fsSL https://t3.codes/install.sh | T3CODE_VERSION=${version} sh", RELEASES_PAGE],
+  ],
+  "apps/web/src/components/InstallT3Commands.tsx": [
+    ["irm https://t3.codes/install.ps1 | iex", RELEASES_PAGE],
+    ["curl -fsSL https://t3.codes/install.sh | sh", RELEASES_PAGE],
+  ],
+  "packages/ssh/src/tunnel.ts": [["https://t3.codes/install.sh", RELEASES_PAGE]],
+
+  // T3 Code's phone app, which ignores them too. We have none.
+  "apps/web/src/components/settings/SettingsPanels.tsx": [
+    ["<MobileAppSettingsRow />", "{null}"],
+    [
+      "See your agents, import projects, and set up your phone.",
+      "See your agents and import projects.",
+    ],
+  ],
+  "apps/web/src/components/settings/settingsSearch.ts": [
+    // Searching the settings would otherwise still find the row.
+    ['id: "mobile-app",', 'id: "mobile-app",\n    cloudOnly: true,'],
+  ],
+  "apps/web/src/onboarding/welcomePage.logic.ts": [["input.isPrimary &&", "false &&"]],
+
   // Folders.
   "apps/desktop/src/app/DesktopStatePaths.ts": HOME,
   "apps/desktop/src/app/DesktopUserData.ts": [
@@ -61,6 +127,9 @@ export const IDENTITY: Readonly<Record<string, Replacements>> = {
     ['"t3code", "Local State"', '"rolarium", "Local State"'],
   ],
   "apps/desktop/src/app/DesktopLegacyLocalStorage.ts": [['"t3code"', '"rolarium"']],
+  "apps/desktop/src/backend/DesktopBackendRecoveryDirectory.ts": [
+    ["t3code-backend-recovery", "rolarium-backend-recovery"],
+  ],
   "apps/desktop/src/compileCache.ts": [['"t3code"', '"rolarium"']],
   "apps/desktop/src/snapShot/GnomeCaptureSetup.ts": [['"t3code"', '"rolarium"']],
   "apps/desktop/src/snapShot/HyprlandSnapShot.ts": [['"t3code"', '"rolarium"']],
@@ -115,8 +184,8 @@ export const IDENTITY: Readonly<Record<string, Replacements>> = {
   // A T3 Code server would not apply the role's limits.
   "packages/shared/src/cliRelease.ts": [
     ...OWN_REPOSITORY,
-    ["https://t3.codes/download?channel=nightly", `https://github.com/${REPOSITORY}/releases`],
-    ['"https://t3.codes/download"', `"https://github.com/${REPOSITORY}/releases"`],
+    ["https://t3.codes/download?channel=nightly", RELEASES_PAGE],
+    ['"https://t3.codes/download"', `"${RELEASES_PAGE}"`],
   ],
   "apps/desktop/src/updates/DesktopUpdates.ts": [
     ['"pingdotgg" && feed.repo === "t3code"', '"rolarium" && feed.repo === "rolarium"'],
@@ -126,15 +195,13 @@ export const IDENTITY: Readonly<Record<string, Replacements>> = {
   "apps/desktop/src/app/DesktopStartupRecovery.ts": OWN_REPOSITORY,
   "apps/server/src/triage/TriageService.ts": OWN_REPOSITORY,
   "apps/server/src/triage/triagePrompt.ts": OWN_REPOSITORY,
-  "apps/web/src/branding.ts": [
-    ["https://t3.codes/download", `https://github.com/${REPOSITORY}/releases`],
-  ],
+  "apps/web/src/branding.ts": [["https://t3.codes/download", RELEASES_PAGE]],
   "apps/web/src/legalLinks.ts": [
     ["https://t3.codes/privacy-policy", `https://github.com/${REPOSITORY}#privacy`],
   ],
   "apps/web/src/lib/bootError.ts": [
     ...OWN_REPOSITORY,
-    ["https://t3.codes/download", `https://github.com/${REPOSITORY}/releases`],
+    ["https://t3.codes/download", RELEASES_PAGE],
   ],
   "packages/client-runtime/src/githubStarPrompt.ts": OWN_REPOSITORY,
 };

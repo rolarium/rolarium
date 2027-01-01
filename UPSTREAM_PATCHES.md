@@ -2,9 +2,9 @@
 
 Rolarium è un fork non ufficiale di [T3 Code](https://github.com/pingdotgg/t3code). Il nostro codice sta in `packages/org-*`; qui sono elencati gli unici file di T3 Code che modifichiamo. Una voce che finisce con `/` vale per tutta la cartella.
 
-Il nome "T3 Code" resta nei file di T3 Code: `packages/org-brand` lo sostituisce durante la compilazione, traduzioni comprese. Non correggerlo a mano. I test di T3 Code vedono il nome originale.
+Il nome "T3 Code" resta nei file di T3 Code: `packages/org-brand` lo sostituisce durante la compilazione, traduzioni comprese. Lo stesso vale per il comando `t3`, che da noi si chiama `rolarium`. Non correggerlo a mano. I test di T3 Code vedono il nome originale.
 
-Allo stesso modo `packages/org-brand/src/identity.ts` sostituisce ciò che distingue la nostra app da T3 Code sullo stesso computer (identificativi, cartelle, link) e i servizi di T3. Un test fallisce se T3 Code sposta uno di questi testi o ne aggiunge altri.
+Allo stesso modo `packages/org-brand/src/identity.ts` sostituisce ciò che distingue la nostra app da T3 Code sullo stesso computer (identificativi, cartelle, link) e i servizi di T3, e nasconde l'app per telefono e gli installer di T3 Code, che non applicano i ruoli. Un test fallisce se T3 Code sposta uno di questi testi o ne aggiunge altri.
 
 Release di partenza: `v0.1.18`.
 
